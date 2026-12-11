@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/inventory/export?ent=BBB|BBT|ALL&asOf=YYYY-MM-DD
  * Export stok gudang per tanggal (level lot) ke Excel (.xlsx):
- * Nama Barang | Entitas | Nomor Rak | Qty | Tanggal Kadaluwarsa
+ * Nomor SKU | Nama Barang | Entitas | Nomor Rak | Qty | Tanggal Kadaluwarsa
  */
 export async function GET(request: Request) {
   try {
@@ -32,13 +32,14 @@ export async function GET(request: Request) {
     wsData.push([`Entitas: ${entity}`]);
     wsData.push([`Dihasilkan: ${new Date().toLocaleString('id-ID')}`]);
     wsData.push(['']);
-    wsData.push(['No', 'Nama Barang', 'Entitas', 'Nomor Rak', 'Qty', 'Tanggal Kadaluwarsa']);
+    wsData.push(['No', 'Nomor SKU', 'Nama Barang', 'Entitas', 'Nomor Rak', 'Qty', 'Tanggal Kadaluwarsa']);
 
     let totalQty = 0;
     lots.forEach((lot, i) => {
       totalQty += lot.qty;
       wsData.push([
         i + 1,
+        lot.skuId || '-',
         lot.skuName,
         lot.entitas,
         lot.rackId,
@@ -48,11 +49,12 @@ export async function GET(request: Request) {
     });
 
     wsData.push(['']);
-    wsData.push(['TOTAL', '', '', '', totalQty, '']);
+    wsData.push(['TOTAL', '', '', '', '', totalQty, '']);
 
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     ws['!cols'] = [
       { wch: 6 },
+      { wch: 14 },
       { wch: 42 },
       { wch: 10 },
       { wch: 14 },

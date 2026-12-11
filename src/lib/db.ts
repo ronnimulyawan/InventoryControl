@@ -1026,6 +1026,7 @@ export async function getInventoryLots(): Promise<InventoryLot[]> {
 }
 
 export interface StockLotRow {
+  skuId: string;
   skuName: string;
   entitas: string;
   rackId: string;
@@ -1044,8 +1045,15 @@ export async function getStockAsOf(
   asOf: string,
   entity?: EntityFilter
 ): Promise<StockLotRow[]> {
-  const [ledger, warehouse] = await Promise.all([getLedger(), getWarehouse()]);
+  const [ledger, warehouse, catalog] = await Promise.all([
+    getLedger(),
+    getWarehouse(),
+    getCatalog(),
+  ]);
   const rackEntitas = new Map(warehouse.map((w) => [w.rackId, w.entitas]));
+  const skuIdMap = new Map(
+    catalog.map((c) => [c.namaBarang.trim().toLowerCase(), c.skuId])
+  );
 
   const endMs = asOf ? new Date(asOf + 'T23:59:59').getTime() : NaN;
   const refDate = asOf
@@ -1065,7 +1073,7 @@ export async function getStockAsOf(
 
   const map = new Map<
     string,
-    { skuName: string; entitas: string; rackId: string; qty: number; expiredDate: string }
+    { skuId: string; skuName: string; entitas: string; rackId: string; qty: number; expiredDate: string }
   >();
 
   for (const e of ledger) {
@@ -1081,10 +1089,18 @@ export async function getStockAsOf(
     if (entity && entity !== 'ALL' && entitas !== entity) continue;
 
     const exp = e.expiredDate || '';
-    const key = `${e.skuName.trim().toLowerCase()}|${e.rackId}|${exp}`;
+    const skuKey = e.skuName.trim().toLowerCase();
+    const key = `${skuKey}|${e.rackId}|${exp}`;
     let lot = map.get(key);
     if (!lot) {
-      lot = { skuName: e.skuName, entitas, rackId: e.rackId, qty: 0, expiredDate: exp };
+      lot = {
+        skuId: skuIdMap.get(skuKey) || '',
+        skuName: e.skuName,
+        entitas,
+        rackId: e.rackId,
+        qty: 0,
+        expiredDate: exp,
+      };
       map.set(key, lot);
     }
     lot.qty += e.qtyIn;
@@ -1093,6 +1109,7 @@ export async function getStockAsOf(
   return Array.from(map.values())
     .filter((l) => l.qty > 0)
     .map((l) => ({
+      skuId: l.skuId,
       skuName: l.skuName,
       entitas: l.entitas,
       rackId: l.rackId,
