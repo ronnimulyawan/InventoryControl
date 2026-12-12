@@ -183,6 +183,19 @@ export function NavBar() {
     setMobileOpen(false);
   }, [pathname]);
 
+  // Tandai mode aplikasi native (Android/Capacitor) agar CSS .native-app berlaku.
+  useEffect(() => {
+    try {
+      const ua = navigator.userAgent || '';
+      const cap = (window as any).Capacitor;
+      if (/BangorInventory/.test(ua) || cap?.getPlatform?.()) {
+        document.documentElement.classList.add('native-app');
+      }
+    } catch {
+      // abaikan — deteksi gagal berarti tetap mode web biasa
+    }
+  }, []);
+
   // Filter sections and items by role
   const filteredSections = navSections
     .map((section) => ({
@@ -201,6 +214,16 @@ export function NavBar() {
 
   const activeEntity = ENTITY_OPTIONS.find((o) => o.value === entity) || ENTITY_OPTIONS[0];
 
+  // Item navigasi bawah ala aplikasi HP (tampil di mobile & aplikasi Android)
+  const bottomNavItems = [
+    { href: '/', icon: LayoutDashboard, label: 'Dashboard', active: pathname === '/' },
+    { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
+    role === 'operator'
+      ? { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound') }
+      : { href: '/inbound', icon: PlusCircle, label: 'Inbound', active: pathname.startsWith('/inbound') },
+    { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
+  ];
+
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
     section.items.some((item) => pathname === item.href);
@@ -215,7 +238,7 @@ export function NavBar() {
   return (
     <>
       {/* Mobile Top Header */}
-      <header className="lg:hidden sticky top-0 z-40 flex items-center justify-between bg-sidebar text-sidebar-foreground border-b border-sidebar-border px-4 h-16 shadow-sm">
+      <header className="lg:hidden fixed top-0 inset-x-0 z-40 flex items-center justify-between bg-sidebar text-sidebar-foreground border-b border-sidebar-border px-4 h-16 shadow-sm" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setMobileOpen(true)}
@@ -523,6 +546,38 @@ export function NavBar() {
           </div>
         )}
       </aside>
+
+      {/* Bottom navigation — pola aplikasi HP pada umumnya (mobile & aplikasi Android) */}
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-sidebar/95 backdrop-blur-md border-t border-sidebar-border shadow-[0_-4px_20px_rgba(0,0,0,0.35)]"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        aria-label="Navigasi bawah aplikasi"
+      >
+        <div className="grid grid-cols-5">
+          {bottomNavItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                'flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 text-[10px] font-medium transition-colors',
+                item.active ? 'text-primary' : 'text-sidebar-foreground/60 active:text-sidebar-accent-foreground'
+              )}
+            >
+              <item.icon className="h-[22px] w-[22px]" />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 text-[10px] font-medium text-sidebar-foreground/60 active:text-sidebar-accent-foreground transition-colors"
+            aria-label="Buka menu lengkap"
+          >
+            <Menu className="h-[22px] w-[22px]" />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
     </>
   );
 }

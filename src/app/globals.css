@@ -133,3 +133,19 @@
     background-attachment: fixed;
   }
 }
+
+/* ===== Native Android app (Capacitor WebView) ===== */
+.native-app body {
+  overscroll-behavior-y: none;
+}
+.native-app * {
+  -webkit-tap-highlight-color: transparent;
+}
+.native-app {
+  touch-action: manipulation;
+}
+.native-app input,
+.native-app select,
+.native-app textarea {
+  font-size: 16px; /* mencegah auto-zoom saat fokus input */
+}
