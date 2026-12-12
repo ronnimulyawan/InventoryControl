@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getWarehouse, getRackStockTotals, setRackMaxQty, createRack, deleteRack } from '@/lib/db';
+import { getWarehouse, getRackStockTotals, updateRack, createRack, deleteRack } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
@@ -61,9 +61,10 @@ export async function GET(request: Request) {
 }
 
 /**
- * PUT /api/rack-settings  { rackId, maxQty }
- * Atur batas qty rak. maxQty null/kosong = tanpa batas (unlimited).
- * Hanya Super Admin & Manager.
+ * PUT /api/rack-settings  { rackId, maxQty?, entitas?, jenisLokasi?, status? }
+ * Perbarui data rak (batas qty / entitas / zona / status). Field yang tidak
+ * dikirim tidak diubah. maxQty null/kosong = tanpa batas.
+ * Hanya Super Admin.
  */
 export async function PUT(request: Request) {
   try {
@@ -74,40 +75,81 @@ export async function PUT(request: Request) {
 
     const body = await request.json();
     const rackId = String(body?.rackId || '').trim();
-    const rawMax = body?.maxQty;
 
     if (!rackId) {
       return NextResponse.json({ error: 'rackId wajib diisi' }, { status: 400 });
     }
 
-    let maxQty: number | null = null;
-    if (rawMax !== null && rawMax !== undefined && String(rawMax).trim() !== '') {
-      const n = Number(rawMax);
-      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+    const patch: {
+      maxQty?: number | null;
+      entitas?: 'BBB' | 'BBT';
+      jenisLokasi?: string;
+      status?: string;
+    } = {};
+
+    if ('maxQty' in body) {
+      const rawMax = body.maxQty;
+      if (rawMax === null || rawMax === undefined || String(rawMax).trim() === '') {
+        patch.maxQty = null;
+      } else {
+        const n = Number(rawMax);
+        if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+          return NextResponse.json(
+            { error: 'Batas qty harus berupa bilangan bulat ≥ 0, atau kosong untuk tanpa batas' },
+            { status: 400 }
+          );
+        }
+        patch.maxQty = n;
+      }
+    }
+
+    if (body.entitas !== undefined) {
+      const ent = String(body.entitas || '').trim().toUpperCase();
+      if (ent !== 'BBB' && ent !== 'BBT') {
+        return NextResponse.json({ error: 'Entitas harus BBB atau BBT' }, { status: 400 });
+      }
+      patch.entitas = ent as 'BBB' | 'BBT';
+    }
+
+    if (body.jenisLokasi !== undefined) {
+      const jenis = String(body.jenisLokasi || '').trim().toUpperCase();
+      if (!VALID_ZONES.includes(jenis)) {
         return NextResponse.json(
-          { error: 'Batas qty harus berupa bilangan bulat ≥ 0, atau kosong untuk tanpa batas' },
+          { error: `Jenis lokasi tidak valid. Pilih: ${VALID_ZONES.join(', ')}` },
           { status: 400 }
         );
       }
-      maxQty = n;
+      patch.jenisLokasi = jenis;
+    }
+
+    if (body.status !== undefined) {
+      const st = String(body.status || '').trim();
+      if (st !== 'Active' && st !== 'Nonaktif') {
+        return NextResponse.json({ error: 'Status harus Active atau Nonaktif' }, { status: 400 });
+      }
+      patch.status = st;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      return NextResponse.json({ error: 'Tidak ada perubahan untuk disimpan' }, { status: 400 });
     }
 
     const warehouse = await getWarehouse();
-    const rack = warehouse.find((w) => w.rackId === rackId);
+    const rack = warehouse.find((w) => w.rackId.toLowerCase() === rackId.toLowerCase());
     if (!rack) {
       return NextResponse.json({ error: `Rak ${rackId} tidak ditemukan` }, { status: 404 });
     }
 
-    await setRackMaxQty(rackId, maxQty);
+    const updated = await updateRack(rack.rackId, patch);
 
     try {
       await logAuditAction({
         userId: session?.user?.email || 'unknown',
         action: 'UPDATE',
         entity: 'physical_warehouse',
-        recordId: rackId,
-        oldValues: { maxQty: rack.maxQty },
-        newValues: { maxQty },
+        recordId: rack.rackId,
+        oldValues: rack as unknown as Record<string, unknown>,
+        newValues: updated as unknown as Record<string, unknown>,
       });
     } catch (auditErr) {
       console.error('Rack settings audit failed (non-fatal):', auditErr);
@@ -115,12 +157,9 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({
       success: true,
-      rackId,
-      maxQty,
-      message:
-        maxQty === null
-          ? `Rak ${rackId}: tanpa batas qty`
-          : `Rak ${rackId}: batas qty diubah menjadi ${maxQty}`,
+      rackId: rack.rackId,
+      rack: updated,
+      message: `Rak ${rack.rackId} berhasil diperbarui`,
     });
   } catch (error) {
     console.error('Rack settings PUT error:', error);

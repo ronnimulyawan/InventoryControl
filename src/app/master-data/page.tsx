@@ -120,6 +120,7 @@ export default function MasterDataPage() {
   const [rackEntFilter, setRackEntFilter] = useState('ALL');
   const [rackSearch, setRackSearch] = useState('');
   const [rackDrafts, setRackDrafts] = useState<Record<string, string>>({});
+  const [entDrafts, setEntDrafts] = useState<Record<string, string>>({});
   const [rackSaving, setRackSaving] = useState<string | null>(null);
 
   const [addRackOpen, setAddRackOpen] = useState(false);
@@ -169,6 +170,13 @@ export default function MasterDataPage() {
       const json = await res.json();
       const list: RackItem[] = json.racks || [];
       setRacks(list);
+      setEntDrafts((prev) => {
+        const next = { ...prev };
+        for (const r of list) {
+          if (next[r.rackId] === undefined) next[r.rackId] = r.entitas;
+        }
+        return next;
+      });
       setRackDrafts((prev) => {
         const next = { ...prev };
         for (const r of list) {
@@ -326,7 +334,11 @@ export default function MasterDataPage() {
       const res = await fetch('/api/rack-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rackId: rack.rackId, maxQty }),
+        body: JSON.stringify({
+          rackId: rack.rackId,
+          maxQty,
+          entitas: entDrafts[rack.rackId] ?? rack.entitas,
+        }),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
@@ -335,7 +347,12 @@ export default function MasterDataPage() {
       setRacks((prev) =>
         prev.map((r) =>
           r.rackId === rack.rackId
-            ? { ...r, maxQty, overLimit: maxQty !== null && r.currentQty > maxQty }
+            ? {
+                ...r,
+                maxQty,
+                entitas: entDrafts[rack.rackId] ?? r.entitas,
+                overLimit: maxQty !== null && r.currentQty > maxQty,
+              }
             : r
         )
       );
@@ -685,10 +702,17 @@ export default function MasterDataPage() {
                         <TableRow key={rack.rackId} className="odd:bg-muted/30 hover:bg-accent/60 transition-colors">
                           <TableCell className="font-mono text-sm font-medium">{rack.rackId}</TableCell>
                           <TableCell className="text-sm text-muted-foreground">{rack.jenisLokasi}</TableCell>
-                          <TableCell className="text-center text-sm">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${rack.entitas === 'BBB' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-sky-100 text-sky-800 border-sky-200'}`}>
-                              {rack.entitas}
-                            </span>
+                          <TableCell>
+                            <Select
+                              value={entDrafts[rack.rackId] ?? rack.entitas}
+                              onValueChange={(v) => setEntDrafts((p) => ({ ...p, [rack.rackId]: v }))}
+                            >
+                              <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="BBB">BBB</SelectItem>
+                                <SelectItem value="BBT">BBT</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </TableCell>
                           <TableCell className="text-center text-sm">
                             <Badge variant={rack.status === 'Active' ? 'secondary' : 'outline'}>{rack.status}</Badge>

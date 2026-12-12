@@ -594,6 +594,32 @@ export async function setRackMaxQty(
   if (error) throw new Error(`[physical_warehouse] ${error.message}`);
 }
 
+/** Update editable rack fields (limit/entity/zone/status) and return the fresh row. */
+export async function updateRack(
+  rackId: string,
+  patch: {
+    maxQty?: number | null;
+    entitas?: 'BBB' | 'BBT';
+    jenisLokasi?: string;
+    status?: string;
+  }
+): Promise<WarehouseRack> {
+  const row: Record<string, unknown> = {};
+  if (patch.maxQty !== undefined) row.max_qty = patch.maxQty;
+  if (patch.entitas !== undefined) row.entitas = patch.entitas;
+  if (patch.jenisLokasi !== undefined) row.jenis_lokasi = patch.jenisLokasi;
+  if (patch.status !== undefined) row.status = patch.status;
+  const { error } = await supabaseAdmin
+    .from('physical_warehouse')
+    .update(row)
+    .eq('rack_id', rackId);
+  if (error) throw new Error(`[physical_warehouse] ${error.message}`);
+  const warehouse = await getWarehouse();
+  const updated = warehouse.find((w) => w.rackId === rackId);
+  if (!updated) throw new Error(`Rack ${rackId} tidak ditemukan setelah pembaruan`);
+  return updated;
+}
+
 /**
  * Create a rack if it does not exist yet (used by inventory import to
  * bootstrap a fresh warehouse from the import file itself).

@@ -57,6 +57,10 @@ export default function RackSettingsPage() {
   const [entityFilter, setEntityFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [entDrafts, setEntDrafts] = useState<Record<string, string>>({});
+  const [jenisDrafts, setJenisDrafts] = useState<Record<string, string>>({});
+  const [statusDrafts, setStatusDrafts] = useState<Record<string, string>>({});
+  const [pendingEntChange, setPendingEntChange] = useState<RackSetting | null>(null);
   const [savingRack, setSavingRack] = useState<string | null>(null);
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [rowSaved, setRowSaved] = useState<string | null>(null);
@@ -107,6 +111,21 @@ export default function RackSettingsPage() {
         }
         return next;
       });
+      setEntDrafts((prev) => {
+        const next: Record<string, string> = { ...prev };
+        for (const r of list) if (next[r.rackId] === undefined) next[r.rackId] = r.entitas;
+        return next;
+      });
+      setJenisDrafts((prev) => {
+        const next: Record<string, string> = { ...prev };
+        for (const r of list) if (next[r.rackId] === undefined) next[r.rackId] = r.jenisLokasi;
+        return next;
+      });
+      setStatusDrafts((prev) => {
+        const next: Record<string, string> = { ...prev };
+        for (const r of list) if (next[r.rackId] === undefined) next[r.rackId] = r.status;
+        return next;
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal memuat pengaturan rak');
     } finally {
@@ -118,7 +137,16 @@ export default function RackSettingsPage() {
     fetchData();
   }, [fetchData]);
 
-  const saveRack = async (rack: RackSetting) => {
+  const saveRack = (rack: RackSetting) => {
+    const newEnt = entDrafts[rack.rackId] ?? rack.entitas;
+    if (newEnt !== rack.entitas) {
+      setPendingEntChange(rack);
+      return;
+    }
+    void doSaveRack(rack);
+  };
+
+  const doSaveRack = async (rack: RackSetting) => {
     const raw = (drafts[rack.rackId] ?? '').trim();
     const maxQty: number | null = raw === '' ? null : Number(raw);
     if (
@@ -128,6 +156,9 @@ export default function RackSettingsPage() {
       setRowError((p) => ({ ...p, [rack.rackId]: 'Batas qty harus bilangan bulat ≥ 0' }));
       return;
     }
+    const entitas = entDrafts[rack.rackId] ?? rack.entitas;
+    const jenisLokasi = jenisDrafts[rack.rackId] ?? rack.jenisLokasi;
+    const statusVal = statusDrafts[rack.rackId] ?? rack.status;
     setSavingRack(rack.rackId);
     setRowError((p) => ({ ...p, [rack.rackId]: '' }));
     setRowSaved(null);
@@ -135,14 +166,21 @@ export default function RackSettingsPage() {
       const res = await fetch('/api/rack-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rackId: rack.rackId, maxQty }),
+        body: JSON.stringify({ rackId: rack.rackId, maxQty, entitas, jenisLokasi, status: statusVal }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Gagal menyimpan batas qty');
+      if (!res.ok) throw new Error(json.error || 'Gagal menyimpan data rak');
       setRacks((prev) =>
         prev.map((r) =>
           r.rackId === rack.rackId
-            ? { ...r, maxQty, overLimit: maxQty !== null && r.currentQty > maxQty }
+            ? {
+                ...r,
+                maxQty,
+                entitas,
+                jenisLokasi,
+                status: statusVal,
+                overLimit: maxQty !== null && r.currentQty > maxQty,
+              }
             : r
         )
       );
@@ -151,7 +189,7 @@ export default function RackSettingsPage() {
     } catch (e) {
       setRowError((p) => ({
         ...p,
-        [rack.rackId]: e instanceof Error ? e.message : 'Gagal menyimpan batas qty',
+        [rack.rackId]: e instanceof Error ? e.message : 'Gagal menyimpan data rak',
       }));
     } finally {
       setSavingRack(null);
@@ -377,24 +415,46 @@ export default function RackSettingsPage() {
                       <TableCell className="font-mono text-sm font-medium">
                         {rack.rackId}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {rack.jenisLokasi}
-                      </TableCell>
-                      <TableCell className="text-center text-sm">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
-                            rack.entitas === 'BBB'
-                              ? 'bg-amber-100 text-amber-800 border-amber-200'
-                              : 'bg-sky-100 text-sky-800 border-sky-200'
-                          }`}
+                      <TableCell>
+                        <Select
+                          value={jenisDrafts[rack.rackId] ?? rack.jenisLokasi}
+                          onValueChange={(v) => setJenisDrafts((p) => ({ ...p, [rack.rackId]: v }))}
+                          disabled={!isSuperAdmin}
                         >
-                          {rack.entitas}
-                        </span>
+                          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="RACKING">RACKING</SelectItem>
+                            <SelectItem value="FLOOR">FLOOR</SelectItem>
+                            <SelectItem value="CONTAINER">CONTAINER</SelectItem>
+                            <SelectItem value="FREEZER">FREEZER</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </TableCell>
-                      <TableCell className="text-center text-sm">
-                        <Badge variant={rack.status === 'Active' ? 'secondary' : 'outline'}>
-                          {rack.status}
-                        </Badge>
+                      <TableCell>
+                        <Select
+                          value={entDrafts[rack.rackId] ?? rack.entitas}
+                          onValueChange={(v) => setEntDrafts((p) => ({ ...p, [rack.rackId]: v }))}
+                          disabled={!isSuperAdmin}
+                        >
+                          <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="BBB">BBB</SelectItem>
+                            <SelectItem value="BBT">BBT</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <Select
+                          value={statusDrafts[rack.rackId] ?? rack.status}
+                          onValueChange={(v) => setStatusDrafts((p) => ({ ...p, [rack.rackId]: v }))}
+                          disabled={!isSuperAdmin}
+                        >
+                          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Active">Active</SelectItem>
+                            <SelectItem value="Nonaktif">Nonaktif</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </TableCell>
                       <TableCell
                         className={`text-right text-sm font-semibold ${
@@ -667,6 +727,37 @@ export default function RackSettingsPage() {
             <Button type="button" onClick={handleImportRacks} disabled={!importFile || importLoading}>
               {importLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
               {importLoading ? 'Mengimpor...' : 'Import'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm entity change */}
+      <Dialog open={pendingEntChange !== null} onOpenChange={(o) => { if (!o) setPendingEntChange(null); }}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-600">
+              <AlertTriangle className="h-5 w-5" /> Ubah Entitas Rak {pendingEntChange?.rackId}?
+            </DialogTitle>
+            <DialogDescription>
+              Entitas rak akan berubah dari{' '}
+              <b>{pendingEntChange?.entitas}</b> ke{' '}
+              <b>{pendingEntChange ? (entDrafts[pendingEntChange.rackId] ?? pendingEntChange.entitas) : ''}</b>.
+              Stok yang ada di rak ini akan terbaca di bawah entitas baru pada tampilan stok.
+              Pastikan perubahan ini memang dimaksudkan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingEntChange(null)}>Batal</Button>
+            <Button
+              type="button"
+              onClick={() => {
+                const rack = pendingEntChange;
+                setPendingEntChange(null);
+                if (rack) void doSaveRack(rack);
+              }}
+            >
+              Ya, Ubah Entitas &amp; Simpan
             </Button>
           </DialogFooter>
         </DialogContent>
