@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLedger, getCatalog, getWarehouse, appendLedgerEntry, ensureRackExists, EntityFilter } from '@/lib/db';
+import { getLedger, getCatalog, getWarehouse, appendLedgerEntry, ensureRackExists, CatalogEntry, EntityFilter } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
@@ -100,6 +100,7 @@ export async function POST(request: Request) {
     const idxRack = findCol('Rak', 'Rack', 'Rack_ID', 'Nomor Rak');
     const idxExp = findCol('Tanggal Kadaluwarsa', 'Expired Date', 'Exp Date', 'Kadaluwarsa');
     const idxQty = findCol('Qty Fisik', 'Qty', 'Qty Fisik SOH', 'Jumlah', 'QTY');
+    const idxEnt = findCol('Entitas', 'Entity');
 
     if (idxSku < 0 || idxRack < 0 || idxQty < 0) {
       return NextResponse.json(
@@ -116,7 +117,13 @@ export async function POST(request: Request) {
       getCatalog(),
       getWarehouse(),
     ]);
-    const catalogByName = new Map(catalog.map((c) => [c.namaBarang.trim().toLowerCase(), c]));
+    const catalogByName = new Map<string, CatalogEntry[]>();
+    for (const c of catalog) {
+      const k = c.namaBarang.trim().toLowerCase();
+      const arr = catalogByName.get(k) || [];
+      arr.push(c);
+      catalogByName.set(k, arr);
+    }
     const rackByLowerId = new Map(warehouse.map((w) => [w.rackId.toLowerCase(), w]));
 
     // Qty sistem saat ini per (sku|rack|expiry), rack case-insensitive.
@@ -167,9 +174,25 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const cat = catalogByName.get(skuName.toLowerCase());
+      // Resolve SKU considering dual-entity names: prefer the file's own
+      // Entitas column, then the rack's entity, then the import filter.
+      const candidates = catalogByName.get(skuName.trim().toLowerCase()) || [];
+      const fileEntRaw =
+        idxEnt >= 0 ? String(row[idxEnt] ?? '').trim().toUpperCase() : '';
+      const fileEnt = fileEntRaw === 'BBB' || fileEntRaw === 'BBT' ? fileEntRaw : '';
+      const cat =
+        (fileEnt ? candidates.find((c) => c.entitas === fileEnt) : undefined) ||
+        (rack ? candidates.find((c) => c.entitas === rack.entitas) : undefined) ||
+        (entity !== 'ALL' ? candidates.find((c) => c.entitas === entity) : undefined) ||
+        candidates[0];
       if (!cat) {
-        errors.push({ row: rowNum, sku: skuName, reason: 'SKU tidak ditemukan di katalog' });
+        errors.push({
+          row: rowNum,
+          sku: skuName,
+          reason: fileEnt
+            ? `SKU tidak ditemukan untuk entitas ${fileEnt} di katalog`
+            : 'SKU tidak ditemukan di katalog',
+        });
         continue;
       }
 
