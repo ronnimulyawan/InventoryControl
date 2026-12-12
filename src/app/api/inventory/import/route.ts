@@ -180,9 +180,10 @@ export async function POST(request: Request) {
       const fileEntRaw =
         idxEnt >= 0 ? String(row[idxEnt] ?? '').trim().toUpperCase() : '';
       const fileEnt = fileEntRaw === 'BBB' || fileEntRaw === 'BBT' ? fileEntRaw : '';
+      const rackEntHint = rack?.entitas;
       const cat =
         (fileEnt ? candidates.find((c) => c.entitas === fileEnt) : undefined) ||
-        (rack ? candidates.find((c) => c.entitas === rack.entitas) : undefined) ||
+        (rackEntHint ? candidates.find((c) => c.entitas === rackEntHint) : undefined) ||
         (entity !== 'ALL' ? candidates.find((c) => c.entitas === entity) : undefined) ||
         candidates[0];
       if (!cat) {
