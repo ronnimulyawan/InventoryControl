@@ -38,6 +38,7 @@ import {
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import { auth } from '@/lib/auth';
+import { useEntity } from '@/hooks/useEntity';
 
 interface WorkItem {
   id: string;
@@ -100,6 +101,7 @@ export function SmartWorkbench() {
   });
 
   const role = (session?.user as any)?.role || 'operator';
+  const { entity } = useEntity();
   const config = ROLE_CONFIG[role as keyof typeof ROLE_CONFIG] || ROLE_CONFIG.operator;
   const userName = (session?.user as any)?.name || 'User';
   const userEmail = (session?.user as any)?.email || '';
@@ -110,84 +112,78 @@ export function SmartWorkbench() {
       setLoading(true);
       try {
         // Fetch work items
-        const [pickingRes, opnameRes, replenishRes, inboundRes] = await Promise.allSettled([
-          fetch('/api/outbound?status=pending&limit=5').then(r => r.json()),
-          fetch('/api/stock-opname?status=pending&limit=5').then(r => r.json()),
-          fetch('/api/inventory/report?type=replenishment&limit=5').then(r => r.json()),
-          fetch('/api/inbound?status=pending&limit=5').then(r => r.json()),
+        const [stagingRes, opnameRes, calculatorRes] = await Promise.allSettled([
+          fetch('/api/inbound/staging').then(r => r.json()),
+          fetch(`/api/stock-opname?action=list&ent=${entity}`).then(r => r.json()),
+          fetch(`/api/inventory/calculator?ent=${entity}`).then(r => r.json()),
         ]);
+        const calculatorData: any[] =
+          calculatorRes.status === 'fulfilled' && Array.isArray(calculatorRes.value) ? calculatorRes.value : [];
 
         const items: WorkItem[] = [];
 
-        // Picking lists
-        if (pickingRes.status === 'fulfilled' && pickingRes.value?.data?.length) {
-          pickingRes.value.data.forEach((p: any, i: number) => {
-            items.push({
-              id: `pick-${p.id}`,
-              type: 'picking',
-              title: `Picking List #${p.pickingListNo}`,
-              subtitle: `${p.items?.length || 0} items • ${p.entity}`,
-              priority: p.priority === 'URGENT' ? 'urgent' : p.priority === 'HIGH' ? 'high' : 'normal',
-              count: p.items?.length,
-              href: `/outbound/${p.id}`,
-              actionLabel: 'Mulai Picking',
-              icon: <PackageSearch className="h-5 w-5" />,
-              badge: p.priority,
-              dueDate: p.dueDate ? new Date(p.dueDate) : undefined,
-            });
+        // Staging inbound: barang dari Admin yang belum ditempatkan Operator ke rak
+        if (stagingRes.status === 'fulfilled' && stagingRes.value?.lots?.length) {
+          const lots = stagingRes.value.lots;
+          const totalQty =
+            stagingRes.value.totals?.totalQty ??
+            lots.reduce((s: number, l: any) => s + (l.qty || 0), 0);
+          items.push({
+            id: 'staging-inbound',
+            type: 'inbound',
+            title: `Staging: ${lots.length} SKU menunggu penempatan`,
+            subtitle: `${totalQty.toLocaleString('id-ID')} unit di ${[...new Set(lots.map((l: any) => l.stageRackId))].join(', ')}`,
+            priority: 'high',
+            count: totalQty,
+            href: '/inbound/staging',
+            actionLabel: 'Tempatkan Barang',
+            icon: <Warehouse className="h-5 w-5" />,
+            badge: 'STAGING',
           });
         }
 
-        // Opname tasks
-        if (opnameRes.status === 'fulfilled' && opnameRes.value?.data?.length) {
-          opnameRes.value.data.forEach((o: any) => {
-            items.push({
-              id: `opname-${o.id}`,
-              type: 'opname',
-              title: `Opname: ${o.skuId} - ${o.namaBarang}`,
-              subtitle: `Rack ${o.rackCode} • ${o.entity}`,
-              priority: o.varianceRp && Math.abs(o.varianceRp) > 100000 ? 'urgent' : 'high',
-              href: `/opname?sku=${o.skuId}`,
-              actionLabel: 'Input Hasil',
-              icon: <ClipboardList className="h-5 w-5" />,
-              badge: o.varianceRp ? `Rp ${Math.abs(o.varianceRp).toLocaleString('id-ID')}` : undefined,
-              dueDate: o.dueDate ? new Date(o.dueDate) : undefined,
+        // Opname dengan selisih di luar toleransi (bentuk respons action=list)
+        if (opnameRes.status === 'fulfilled' && Array.isArray(opnameRes.value)) {
+          opnameRes.value
+            .filter((o: any) => o.toleranceStatus === 'Selisih')
+            .slice(0, 5)
+            .forEach((o: any, i: number) => {
+              items.push({
+                id: `opname-${o.rackId}-${o.skuName}-${i}`,
+                type: 'opname',
+                title: `Opname selisih: ${o.skuName}`,
+                subtitle: `Rak ${o.rackId} • Selisih ${o.variance}`,
+                priority: o.selisihRp && Math.abs(o.selisihRp) > 100000 ? 'urgent' : 'high',
+                href: '/opname',
+                actionLabel: 'Periksa Opname',
+                icon: <ClipboardList className="h-5 w-5" />,
+                badge: o.selisihRp ? `Rp ${Math.abs(o.selisihRp).toLocaleString('id-ID')}` : undefined,
+              });
             });
-          });
         }
 
-        // Replenishment alerts
-        if (replenishRes.status === 'fulfilled' && replenishRes.value?.data?.length) {
-          replenishRes.value.data.forEach((r: any) => {
-            items.push({
-              id: `replenish-${r.skuId}`,
-              type: 'replenishment',
-              title: `Restock: ${r.skuId} - ${r.namaBarang}`,
-              subtitle: `Stok: ${r.currentStock} • ROP: ${r.rop} • ${r.entity}`,
-              priority: r.status === 'KRITIS' ? 'urgent' : 'high',
-              href: `/replenishment?sku=${r.skuId}`,
-              actionLabel: 'Buat PO',
-              icon: <TrendingUp className="h-5 w-5" />,
-              badge: r.status,
+        // SKU kritis dari kalkulator (stok di bawah ROP / cakupan < lead time)
+        if ((config.workTypes as readonly string[]).includes('replenishment')) {
+          calculatorData
+            .filter((r: any) => r.status === 'KRITIS')
+            .slice(0, 5)
+            .forEach((r: any, i: number) => {
+              items.push({
+                id: `replenish-${r.entitas}-${r.skuName}-${i}`,
+                type: 'replenishment',
+                title: `Restock: ${r.skuName}`,
+                subtitle: `Stok: ${r.currentStock} • ROP: ${Math.round(r.ropQty)} • ${r.entitas}`,
+                priority: r.doi < 1 ? 'urgent' : 'high',
+                count: Math.ceil(r.saranOrderQty),
+                href: '/replenishment',
+                actionLabel: 'Lihat Pusat Tindakan',
+                icon: <TrendingUp className="h-5 w-5" />,
+                badge: 'KRITIS',
+              });
             });
-          });
         }
 
-        // Inbound receipts
-        if (inboundRes.status === 'fulfilled' && inboundRes.value?.data?.length) {
-          inboundRes.value.data.forEach((i: any) => {
-            items.push({
-              id: `inbound-${i.id}`,
-              type: 'inbound',
-              title: `Terima: ${i.poNumber || i.referenceNo}`,
-              subtitle: `${i.supplierName} • ${i.items?.length || 0} line items`,
-              priority: 'normal',
-              href: `/inbound/${i.id}`,
-              actionLabel: 'Proses Terima',
-              icon: <Warehouse className="h-5 w-5" />,
-            });
-          });
-        }
+        // (Catatan: antrean inbound nyata adalah Staging di atas.)
 
         // Sort by priority and limit
         const priorityOrder = { urgent: 0, high: 1, normal: 2 };
@@ -196,10 +192,9 @@ export function SmartWorkbench() {
 
         // Fetch insights for managers/admins
         if (config.showInsights) {
-          const [analyticsRes, auditRes, calculatorRes] = await Promise.allSettled([
-            fetch('/api/analytics?entity=ALL').then(r => r.json()),
-            fetch('/api/compliance/sox').then(r => r.json()),
-            fetch('/api/inventory/calculator?entity=ALL').then(r => r.json()),
+          const [analyticsRes, auditRes] = await Promise.allSettled([
+            fetch(`/api/analytics?ent=${entity}`).then(r => r.json()),
+            fetch(`/api/compliance/sox?ent=${entity}`).then(r => r.json()),
           ]);
 
           const insightCards: InsightCard[] = [];
@@ -210,7 +205,7 @@ export function SmartWorkbench() {
               {
                 title: 'Total Nilai Persediaan',
                 value: `Rp ${a.totalInventoryValue?.toLocaleString('id-ID') || '0'}`,
-                subtitle: `${a.totalSkus} SKU • ${a.activeSkus} aktif`,
+                subtitle: `${a.totalSkus ?? a.skuCount ?? 0} SKU • ${a.activeSkus ?? 0} aktif • ${(a.totalStockQty ?? 0).toLocaleString('id-ID')} unit`,
                 icon: <PackageSearch className="h-5 w-5 text-blue-500" />,
                 href: '/analytics',
                 actionLabel: 'Lihat Detail',
@@ -247,31 +242,32 @@ export function SmartWorkbench() {
             );
           }
 
-          if (auditRes.status === 'fulfilled' && auditRes.value?.summary) {
-            const s = auditRes.value.summary;
+          if (auditRes.status === 'fulfilled' && auditRes.value?.reconciliation) {
+            const s = auditRes.value.reconciliation;
             insightCards.push({
               title: 'Rekonsiliasi SOX',
-              value: `${s.variancePct?.toFixed(2) || '0'}% varians`,
-              subtitle: s.flaggedCount > 0 ? `${s.flaggedCount} SKU > 1%` : 'Semua dalam toleransi',
-              trend: s.flaggedCount > 0 ? 'up' : 'neutral',
+              value: `${s.variancePercent?.toFixed(2) || '0'}% varians`,
+              subtitle: s.exceedsTolerance ? 'Melebihi toleransi 1%' : `Selisih Rp ${(s.difference || 0).toLocaleString('id-ID')} • ${(s.totalQty || 0).toLocaleString('id-ID')} unit`,
+              trend: s.exceedsTolerance ? 'up' : 'neutral',
               icon: <ShieldCheck className="h-5 w-5 text-purple-500" />,
               href: '/audit',
               actionLabel: 'Review',
-              variant: s.flaggedCount > 0 ? 'warning' : 'success',
+              variant: s.exceedsTolerance ? 'warning' : 'success',
             });
           }
 
-          if (calculatorRes.status === 'fulfilled' && calculatorRes.value?.summary) {
-            const c = calculatorRes.value.summary;
+          if (calculatorData.length) {
+            const kritisCount = calculatorData.filter((r: any) => r.status === 'KRITIS').length;
+            const withCostCount = calculatorData.filter((r: any) => (r.unitCost || 0) > 0).length;
             insightCards.push({
               title: 'Kalkulator Inventory',
-              value: `${c.kritisCount || 0} KRITIS`,
-              subtitle: `${c.totalSkus || 0} SKU dihitung • ${c.withCostCount || 0} punya harga`,
-              trend: (c.kritisCount || 0) > 0 ? 'up' : 'neutral',
+              value: `${kritisCount} KRITIS`,
+              subtitle: `${calculatorData.length} SKU dihitung • ${withCostCount} punya harga`,
+              trend: kritisCount > 0 ? 'up' : 'neutral',
               icon: <BarChart3 className="h-5 w-5 text-sky-500" />,
               href: '/calculator',
               actionLabel: 'Buka Kalkulator',
-              variant: (c.kritisCount || 0) > 0 ? 'warning' : 'info',
+              variant: kritisCount > 0 ? 'warning' : 'info',
             });
           }
 
@@ -285,7 +281,7 @@ export function SmartWorkbench() {
     }
 
     loadData();
-  }, [config.showInsights, session]);
+  }, [config.showInsights, session, entity]);
 
   const toggleSection = (section: string) => {
     setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));

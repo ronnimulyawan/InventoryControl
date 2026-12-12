@@ -21,12 +21,12 @@ export const authOptions: any = {
         const password = credentials?.password;
 
         if (!email || !password) {
-          throw new Error('Email dan kata sandi wajib diisi.');
+          return null;
         }
 
         const result = await authenticateUser(email, password);
         if (!result) {
-          throw new Error('Email atau kata sandi salah.');
+          return null;
         }
 
         return {

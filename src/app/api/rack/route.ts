@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const action = searchParams.get('action');
     const search = searchParams.get('search') || '';
     const entParam = searchParams.get('ent')?.toUpperCase();
-    const entity: EntityFilter = (entParam === 'BBB' || entParam === 'BBT' || entParam === 'ALL') ? entParam : 'BBB';
+    const entity: EntityFilter = (entParam === 'BBB' || entParam === 'BBT' || entParam === 'ALL') ? entParam : 'ALL';
 
     switch (action) {
       case 'detail': {

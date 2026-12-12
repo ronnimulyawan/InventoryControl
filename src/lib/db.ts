@@ -763,16 +763,70 @@ export interface RackLabel {
 }
 
 export async function getRackLabels(): Promise<RackLabel[]> {
-  const rows = await selectAll<any>('rack_labels', '*');
-  return rows
-    .map((r) => ({
+  const [warehouse, ledger, tableRows] = await Promise.all([
+    getWarehouse(),
+    getLedger(),
+    selectAll<any>('rack_labels', '*'),
+  ]);
+
+  // Referensi label yang pernah disimpan manual (barcode/URL/SKU) menang bila ada.
+  const tableByRack = new Map<string, any>();
+  for (const r of tableRows) {
+    const key = _str(r.rack_id).trim().toLowerCase();
+    if (key) tableByRack.set(key, r);
+  }
+
+  // Stok bersih per (rak, SKU) dari ledger → SKU dominan di tiap rak.
+  const netByRackSku = new Map<string, { skuName: string; qty: number }>();
+  for (const e of ledger) {
+    const rackKey = e.rackId.trim().toLowerCase();
+    const skuKey = e.skuName.trim().toLowerCase();
+    if (!rackKey || !skuKey) continue;
+    const key = `${rackKey}|${skuKey}`;
+    const cur = netByRackSku.get(key) || { skuName: e.skuName, qty: 0 };
+    cur.qty += e.qtyIn;
+    netByRackSku.set(key, cur);
+  }
+  const topSkuByRack = new Map<string, string>();
+  const topSkuQty = new Map<string, number>();
+  for (const [key, v] of netByRackSku) {
+    if (v.qty <= 0) continue;
+    const rackKey = key.split('|')[0];
+    const prev = topSkuByRack.get(rackKey);
+    // Simpan nama SKU dengan qty terbesar; bandingkan via qty yang sama
+    // dengan cara menyimpan qty di map terpisah.
+    topSkuByRack.set(rackKey, prev && (topSkuQty.get(rackKey) ?? 0) >= v.qty ? prev : v.skuName);
+    if (!prev || v.qty > (topSkuQty.get(rackKey) ?? 0)) topSkuQty.set(rackKey, v.qty);
+  }
+
+  const labels: RackLabel[] = warehouse
+    .filter((w) => w.status === 'Active')
+    .map((w) => {
+      const rackKey = w.rackId.trim().toLowerCase();
+      const t = tableByRack.get(rackKey);
+      return {
+        rackId: w.rackId,
+        skuName: _str(t?.sku_name) || topSkuByRack.get(rackKey) || '-',
+        jenisLokasi: w.jenisLokasi || _str(t?.jenis_lokasi) || 'RACKING',
+        barcode: _str(t?.barcode) || w.rackId,
+        qrUrl: _str(t?.qr_url),
+      };
+    });
+
+  // Rak yang hanya ada di tabel label manual (belum masuk master fisik).
+  const warehouseKeys = new Set(warehouse.map((w) => w.rackId.trim().toLowerCase()));
+  for (const [key, r] of tableByRack) {
+    if (warehouseKeys.has(key)) continue;
+    labels.push({
       rackId: _str(r.rack_id),
-      skuName: _str(r.sku_name) || '-',
+      skuName: _str(r.sku_name) || topSkuByRack.get(key) || '-',
       jenisLokasi: _str(r.jenis_lokasi) || 'RACKING',
-      barcode: _str(r.barcode),
+      barcode: _str(r.barcode) || _str(r.rack_id),
       qrUrl: _str(r.qr_url),
-    }))
-    .sort((a, b) => a.rackId.localeCompare(b.rackId));
+    });
+  }
+
+  return labels.sort((a, b) => a.rackId.localeCompare(b.rackId));
 }
 
 // ============================================================================

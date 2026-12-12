@@ -97,13 +97,17 @@ export async function POST(request: Request) {
     // Filter to the entity's racks
     const entityWarehouse = allWarehouse.filter(w => w.entitas === entitas);
     // Stage racks are excluded from picking (goods must be placed first).
+    // Keys dinormalisasi (trim + lowercase) agar selisih kapitalisasi rak
+    // dari file import tidak membuat stok tiba-tiba tak teralokasi.
     const entityRackIds = new Set(
-      entityWarehouse.filter((w) => !isStageRack(w.rackId)).map(w => w.rackId)
+      entityWarehouse
+        .filter((w) => !isStageRack(w.rackId))
+        .map((w) => w.rackId.trim().toLowerCase())
     );
 
     // Allocate only from lots physically on this entity's racks (rack
     // entitas is authoritative; ledger tags alone can leak other racks in).
-    const ledger = allLedger.filter(e => entityRackIds.has(e.rackId));
+    const ledger = allLedger.filter(e => entityRackIds.has(e.rackId.trim().toLowerCase()));
     const warehouse = entityWarehouse;
 
     // Build active stock lot-by-lot, netting inbound (positive) against
@@ -120,11 +124,11 @@ export async function POST(request: Request) {
     });
 
     for (const entry of sortedLedger) {
-      const key = `${entry.skuName.toLowerCase()}|${entry.rackId}|${entry.expiredDate || ''}`;
+      const key = `${entry.skuName.trim().toLowerCase()}|${entry.rackId.trim().toLowerCase()}|${entry.expiredDate || ''}`;
       if (!lotMap.has(key)) {
         lotMap.set(key, {
-          rackId: entry.rackId,
-          skuName: entry.skuName,
+          rackId: entry.rackId.trim(),
+          skuName: entry.skuName.trim(),
           qty: 0,
           expiredDate: entry.expiredDate,
           expiredLabel: formatDateShort(entry.expiredDate),
@@ -159,7 +163,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const warehouseMap = new Map(warehouse.map(w => [w.rackId, w.jenisLokasi]));
+    const warehouseMap = new Map(warehouse.map(w => [w.rackId.trim().toLowerCase(), w.jenisLokasi]));
 
     interface Allocation {
       rackId: string;
@@ -223,7 +227,7 @@ export async function POST(request: Request) {
             expiredLabel: lot.expiredLabel,
             daysToExpiry: dte,
             fefoStatus: fefoLabel(dte),
-            zone: warehouseMap.get(lot.rackId) || 'UNKNOWN',
+            zone: warehouseMap.get(lot.rackId.trim().toLowerCase()) || 'UNKNOWN',
             sequence: 0, // renumbered after sorting
           });
           lot.qty -= take;

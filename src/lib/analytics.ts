@@ -39,6 +39,14 @@ export interface AnalyticsSummary {
   avgTurnover: number;
   avgDOS: number;
   skuCount: number;
+  /** Alias jumlah SKU terpantau (dibaca kartu insight Dashboard). */
+  totalSkus: number;
+  /** SKU dengan stok > 0. */
+  activeSkus: number;
+  /** SKU kritis: Days of Supply ≤ 14 hari (termasuk stok habis dengan forecast > 0). */
+  criticalSkus: number;
+  /** Total unit fisik di gudang. */
+  totalStockQty: number;
   classA: number;
   classB: number;
   classC: number;
@@ -264,6 +272,10 @@ export function computeAnalytics(
     avgTurnover: Math.round(avgTurnover * 100) / 100,
     avgDOS: Math.round(avgDOS * 10) / 10,
     skuCount: items.length,
+    totalSkus: items.length,
+    activeSkus: items.filter((i) => i.currentStock > 0).length,
+    criticalSkus: items.filter((i) => i.daysOfSupply <= 14).length,
+    totalStockQty: items.reduce((s, i) => s + i.currentStock, 0),
     classA: items.filter((i) => i.classification === 'A').length,
     classB: items.filter((i) => i.classification === 'B').length,
     classC: items.filter((i) => i.classification === 'C').length,

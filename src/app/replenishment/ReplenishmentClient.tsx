@@ -62,6 +62,7 @@ export function ReplenishmentPageContent() {
   const { entity } = useEntity();
 
   const [items, setItems] = useState<ReplenishmentItem[]>([]);
+  const [allItems, setAllItems] = useState<CalculatorResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -70,11 +71,13 @@ export function ReplenishmentPageContent() {
     setLoading(true);
     setError(null);
     try {
-      const entParam = entity === 'ALL' ? 'BBB' : entity;
+      const entParam = entity; // ALL benar-benar semua entitas (BBB + BBT)
       const res = await fetch(`/api/inventory/calculator?ent=${entParam}`);
       if (!res.ok) throw new Error('Gagal memuat data kalkulator');
       const data: CalculatorResult[] = await res.json();
-      setItems(filterReplenishmentItems(filterActiveSkus(data)));
+      const active = filterActiveSkus(data);
+      setAllItems(active);
+      setItems(filterReplenishmentItems(active));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
@@ -181,6 +184,10 @@ export function ReplenishmentPageContent() {
   const highCount = items.filter((i) => i.priority === 'HIGH').length;
   const normalCount = items.filter((i) => i.priority === 'NORMAL').length;
   const totalSaranValue = items.reduce((sum, i) => sum + i.saranValue, 0);
+  // Konteks stok terpantau (semua SKU aktif, sebelum filter prioritas)
+  const stockedSkus = allItems.filter((i) => i.currentStock > 0).length;
+  const totalUnits = allItems.reduce((sum, i) => sum + i.currentStock, 0);
+  const noUsageSkus = allItems.filter((i) => i.avgDailyUsage <= 0).length;
 
   return (
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
@@ -250,6 +257,17 @@ export function ReplenishmentPageContent() {
         </Card>
       </div>
 
+      {/* Konteks stok terpantau: membuktikan angka di atas terhitung dari stok nyata */}
+      <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+        Terpantau{' '}
+        <span className="font-semibold text-foreground">{allItems.length} SKU</span> •{' '}
+        <span className="font-semibold text-foreground">{stockedSkus} SKU ada stok</span> • Total{' '}
+        <span className="font-semibold text-foreground">{totalUnits.toLocaleString('id-ID')} unit</span> di gudang
+        {noUsageSkus > 0 && (
+          <> • {noUsageSkus} SKU belum ada riwayat keluar 30 hari (DOI ∞, status AMAN)</>
+        )}
+      </div>
+
       {error && (
         <div className="flex items-center gap-2 p-4 bg-destructive/10 text-destructive rounded-lg border border-destructive/20">
           <AlertCircle className="h-5 w-5" />
@@ -268,7 +286,7 @@ export function ReplenishmentPageContent() {
           {items.length === 0 ? (
             <EmptyState
               title="Tidak ada item yang memerlukan pengisian ulang"
-              description="Semua stok dalam kondisi aman. Tidak ada SKU yang berada di bawah ROP atau berstatus KRITIS saat ini."
+              description={`Tidak ada SKU di bawah ROP atau berstatus KRITIS. Stok terpantau saat ini: ${stockedSkus} dari ${allItems.length} SKU (${totalUnits.toLocaleString('id-ID')} unit). SKU tanpa riwayat keluar 30 hari belum dapat dihitung DOI-nya sehingga berstatus AMAN.`}
               icon={CheckCircle2}
             />
           ) : (
@@ -291,7 +309,7 @@ export function ReplenishmentPageContent() {
                 </TableHeader>
                 <TableBody>
                   {items.map((item, index) => (
-                    <TableRow key={item.skuName}>
+                    <TableRow key={`${item.entitas}-${item.skuName}`}>
                       <TableCell className="text-center text-sm text-muted-foreground">{index + 1}</TableCell>
                       <TableCell className="text-center">
                         <Badge

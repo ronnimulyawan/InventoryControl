@@ -44,7 +44,8 @@ function LabelsPageContent() {
   }
 
   function qrImageUrl(rackId: string) {
-    const url = `https://inventory-control-five.vercel.app/inbound/scan/${encodeURIComponent(rackId)}`;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const url = `${origin}/inbound/scan/${encodeURIComponent(rackId)}`;
     return `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(url)}`;
   }
 
@@ -57,6 +58,7 @@ function LabelsPageContent() {
           </h1>
           <p className="text-sm text-muted-foreground">
             Cetak label QR untuk setiap rak. Stock Keeper memindai QR untuk inbound.
+            {!loading && <> Menampilkan {labels.length} label rak.</>}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -73,6 +75,13 @@ function LabelsPageContent() {
         <div className="flex flex-col items-center justify-center py-12 gap-2">
           <Loader2 className="animate-spin h-6 w-6 text-primary" />
           <p className="text-sm text-muted-foreground">Memuat label...</p>
+        </div>
+      ) : labels.length === 0 ? (
+        <div className="text-center py-12 text-muted-foreground">
+          <p className="font-medium">Belum ada rak untuk dicetak labelnya.</p>
+          <p className="text-sm mt-1">
+            Tambahkan rak di Pengaturan Rak / Master Data terlebih dahulu, lalu muat ulang halaman ini.
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 print:grid-cols-2 print:gap-2">
@@ -109,7 +118,7 @@ function LabelsPageContent() {
       <style jsx global>{`
         @media print {
           body { background: white; }
-          nav, .print\\:hidden { display: none !important; }
+          nav, aside, .print\\:hidden { display: none !important; }
           @page { margin: 10mm; size: A4; }
         }
       `}</style>

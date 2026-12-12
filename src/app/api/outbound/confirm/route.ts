@@ -61,11 +61,11 @@ export async function POST(request: Request) {
     ]);
 
     const entityWarehouse = allWarehouse.filter(w => w.entitas === entitas);
-    const entityRackIds = new Set(entityWarehouse.map(w => w.rackId));
+    const entityRackIds = new Set(entityWarehouse.map(w => w.rackId.trim().toLowerCase()));
 
     // Validate all allocation racks belong to the entity
     for (const alloc of allocations) {
-      if (!entityRackIds.has(alloc.rackId)) {
+      if (!entityRackIds.has(String(alloc.rackId).trim().toLowerCase())) {
         return NextResponse.json(
           { error: `Rack ${alloc.rackId} bukan milik entitas ${entitas}` },
           { status: 400 }
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     const lotMap = new Map<string, Lot>();
 
     const entityLedger = allLedger.filter(e =>
-      (e.entitas === entitas) || entityRackIds.has(e.rackId)
+      (e.entitas === entitas) || entityRackIds.has(e.rackId.trim().toLowerCase())
     );
 
     // Oldest-first so later outbound entries correctly consume FEFO lots.
@@ -94,11 +94,11 @@ export async function POST(request: Request) {
     });
 
     for (const entry of sortedLedger) {
-      const key = `${entry.skuName.toLowerCase()}|${entry.rackId}|${entry.expiredDate || ''}`;
+      const key = `${entry.skuName.trim().toLowerCase()}|${entry.rackId.trim().toLowerCase()}|${entry.expiredDate || ''}`;
       if (!lotMap.has(key)) {
         lotMap.set(key, {
-          rackId: entry.rackId,
-          skuName: entry.skuName,
+          rackId: entry.rackId.trim(),
+          skuName: entry.skuName.trim(),
           qty: 0,
           expiredDate: entry.expiredDate,
         });
@@ -137,11 +137,11 @@ export async function POST(request: Request) {
       const skuKey = String(alloc.skuName || '').toLowerCase();
       const lots = skuLots.get(skuKey) || [];
       const allocExpTime = expiryTime(alloc.expiredDate);
-      const allocRack = alloc.rackId;
+      const allocRack = String(alloc.rackId || '').trim();
       const allocQty = Number(alloc.qtyAllocated) || 0;
 
       // Find the matching lot in our computed stock
-      const matchingLot = lots.find(l => l.rackId === allocRack && expiryTime(l.expiredDate) === allocExpTime);
+      const matchingLot = lots.find(l => l.rackId.trim().toLowerCase() === allocRack.toLowerCase() && expiryTime(l.expiredDate) === allocExpTime);
 
       if (!matchingLot) {
         return NextResponse.json({
