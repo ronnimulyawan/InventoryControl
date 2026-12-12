@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getWarehouse, getRackStockTotals, setRackMaxQty } from '@/lib/db';
+import { getWarehouse, getRackStockTotals, setRackMaxQty, createRack, deleteRack } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
@@ -126,6 +126,146 @@ export async function PUT(request: Request) {
     console.error('Rack settings PUT error:', error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Gagal menyimpan batas qty rak' },
+      { status: 500 }
+    );
+  }
+}
+
+const VALID_ZONES = ['RACKING', 'FLOOR', 'CONTAINER', 'FREEZER'];
+
+/**
+ * POST /api/rack-settings  { rackId, jenisLokasi, entitas, status?, maxQty? }
+ * Tambah rak baru. Hanya Super Admin & Manager.
+ */
+export async function POST(request: Request) {
+  try {
+    const session = await auth();
+    const role = (session?.user as any)?.role as string | undefined;
+    const denied = assertCanWrite(role);
+    if (denied) return NextResponse.json({ error: denied }, { status: 403 });
+
+    const body = await request.json().catch(() => ({}));
+    const rackId = String(body?.rackId || '').trim();
+    const jenisLokasi = String(body?.jenisLokasi || 'RACKING').trim().toUpperCase();
+    const entitas = String(body?.entitas || '').trim().toUpperCase();
+    const status = String(body?.status || 'Active').trim() || 'Active';
+
+    if (!rackId) {
+      return NextResponse.json({ error: 'Nomor Rak wajib diisi' }, { status: 400 });
+    }
+    if (!VALID_ZONES.includes(jenisLokasi)) {
+      return NextResponse.json(
+        { error: `Jenis lokasi tidak valid. Pilih: ${VALID_ZONES.join(', ')}` },
+        { status: 400 }
+      );
+    }
+    if (entitas !== 'BBB' && entitas !== 'BBT') {
+      return NextResponse.json({ error: 'Entitas wajib dipilih (BBB atau BBT)' }, { status: 400 });
+    }
+
+    let maxQty: number | null = null;
+    const rawMax = body?.maxQty;
+    if (rawMax !== null && rawMax !== undefined && String(rawMax).trim() !== '') {
+      const n = Number(rawMax);
+      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+        return NextResponse.json(
+          { error: 'Batas qty harus bilangan bulat >= 0, atau kosong untuk tanpa batas' },
+          { status: 400 }
+        );
+      }
+      maxQty = n;
+    }
+
+    const warehouse = await getWarehouse();
+    const exists = warehouse.some((w) => w.rackId.toLowerCase() === rackId.toLowerCase());
+    if (exists) {
+      return NextResponse.json({ error: `Rak ${rackId} sudah ada` }, { status: 409 });
+    }
+
+    const created = await createRack({
+      rackId,
+      jenisLokasi,
+      entitas: entitas as 'BBB' | 'BBT',
+      status,
+      maxQty,
+    });
+
+    try {
+      await logAuditAction({
+        userId: session?.user?.email || 'unknown',
+        action: 'INSERT',
+        entity: 'physical_warehouse',
+        recordId: rackId,
+        newValues: created as unknown as Record<string, unknown>,
+      });
+    } catch (auditErr) {
+      console.error('Create rack audit failed (non-fatal):', auditErr);
+    }
+
+    return NextResponse.json({ success: true, rack: created }, { status: 201 });
+  } catch (error) {
+    console.error('Rack settings POST error:', error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Gagal menambah rak' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * DELETE /api/rack-settings?rackId=...
+ * Hapus rak. Ditolak bila rak masih memiliki stok bersih > 0.
+ * Hanya Super Admin & Manager.
+ */
+export async function DELETE(request: Request) {
+  try {
+    const session = await auth();
+    const role = (session?.user as any)?.role as string | undefined;
+    const denied = assertCanWrite(role);
+    if (denied) return NextResponse.json({ error: denied }, { status: 403 });
+
+    const { searchParams } = new URL(request.url);
+    const rackId = (searchParams.get('rackId') || '').trim();
+    if (!rackId) {
+      return NextResponse.json({ error: 'Parameter rackId wajib diisi' }, { status: 400 });
+    }
+
+    const warehouse = await getWarehouse();
+    const rack = warehouse.find((w) => w.rackId.toLowerCase() === rackId.toLowerCase());
+    if (!rack) {
+      return NextResponse.json({ error: `Rak ${rackId} tidak ditemukan` }, { status: 404 });
+    }
+
+    const totals = await getRackStockTotals();
+    const netQty = totals.get(rack.rackId) || 0;
+    if (netQty !== 0) {
+      return NextResponse.json(
+        {
+          error: `Rak ${rack.rackId} masih memiliki stok bersih ${netQty}. Kosongkan dulu (transfer keluar / habiskan) sebelum menghapus.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    await deleteRack(rack.rackId);
+
+    try {
+      await logAuditAction({
+        userId: session?.user?.email || 'unknown',
+        action: 'DELETE',
+        entity: 'physical_warehouse',
+        recordId: rack.rackId,
+        oldValues: rack as unknown as Record<string, unknown>,
+      });
+    } catch (auditErr) {
+      console.error('Delete rack audit failed (non-fatal):', auditErr);
+    }
+
+    return NextResponse.json({ success: true, rackId: rack.rackId });
+  } catch (error) {
+    console.error('Rack settings DELETE error:', error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Gagal menghapus rak' },
       { status: 500 }
     );
   }

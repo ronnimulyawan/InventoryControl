@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   Settings2,
   RefreshCw,
@@ -24,6 +25,10 @@ import {
   Info,
   Infinity as InfinityIcon,
   Loader2,
+  Plus,
+  Download,
+  Upload,
+  Trash2,
 } from 'lucide-react';
 
 interface RackSetting {
@@ -52,6 +57,32 @@ export default function RackSettingsPage() {
   const [savingRack, setSavingRack] = useState<string | null>(null);
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [rowSaved, setRowSaved] = useState<string | null>(null);
+
+  // Add rack state
+  const [addOpen, setAddOpen] = useState(false);
+  const [newRackId, setNewRackId] = useState('');
+  const [newJenis, setNewJenis] = useState('RACKING');
+  const [newEntitas, setNewEntitas] = useState<'BBB' | 'BBT'>('BBB');
+  const [newStatus, setNewStatus] = useState('Active');
+  const [newMaxQty, setNewMaxQty] = useState('');
+  const [addLoading, setAddLoading] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  // Delete rack state
+  const [deleteTarget, setDeleteTarget] = useState<RackSetting | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Import racks state
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    created: number;
+    updated: number;
+    errors: Array<{ row: number; rackId: string; reason: string }>;
+  } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -124,6 +155,81 @@ export default function RackSettingsPage() {
     }
   };
 
+  const handleAddRack = async () => {
+    setAddLoading(true);
+    setAddError(null);
+    try {
+      const res = await fetch('/api/rack-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rackId: newRackId.trim(),
+          jenisLokasi: newJenis,
+          entitas: newEntitas,
+          status: newStatus,
+          maxQty: newMaxQty.trim() === '' ? null : Number(newMaxQty),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menambah rak');
+      setAddOpen(false);
+      setNewRackId('');
+      setNewMaxQty('');
+      fetchData();
+    } catch (e) {
+      setAddError(e instanceof Error ? e.message : 'Gagal menambah rak');
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
+  const handleDeleteRack = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(
+        `/api/rack-settings?rackId=${encodeURIComponent(deleteTarget.rackId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus rak');
+      setDeleteTarget(null);
+      fetchData();
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : 'Gagal menghapus rak');
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  const handleExportRacks = () => {
+    window.open(`/api/rack-settings/export?ent=${entityFilter}`, '_blank');
+  };
+
+  const handleImportRacks = async () => {
+    if (!importFile) return;
+    setImportLoading(true);
+    setImportError(null);
+    setImportResult(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', importFile);
+      const res = await fetch('/api/rack-settings/import', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengimpor rak');
+      setImportResult(data);
+      fetchData();
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : 'Gagal mengimpor rak');
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
   const limitedCount = racks.filter((r) => r.maxQty !== null).length;
   const overLimitCount = racks.filter((r) => r.overLimit).length;
 
@@ -142,9 +248,39 @@ export default function RackSettingsPage() {
             kapasitasnya.
           </p>
         </div>
-        <Button onClick={fetchData} className="items-center justify-center gap-2 self-start lg:self-auto">
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
-        </Button>
+        <div className="flex flex-wrap gap-2 self-start lg:self-auto">
+          <Button
+            onClick={() => {
+              setAddOpen(true);
+              setAddError(null);
+            }}
+            className="items-center justify-center gap-2"
+          >
+            <Plus className="h-4 w-4" /> Tambah Rak
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setImportOpen(true);
+              setImportFile(null);
+              setImportResult(null);
+              setImportError(null);
+            }}
+            className="items-center justify-center gap-2"
+          >
+            <Upload className="h-4 w-4" /> Import Excel
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleExportRacks}
+            className="items-center justify-center gap-2"
+          >
+            <Download className="h-4 w-4" /> Download Excel
+          </Button>
+          <Button variant="outline" onClick={fetchData} className="items-center justify-center gap-2">
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -291,20 +427,35 @@ export default function RackSettingsPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => saveRack(rack)}
-                          disabled={savingRack === rack.rackId}
-                          className="gap-1.5"
-                        >
-                          {savingRack === rack.rackId ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Save className="h-3.5 w-3.5" />
-                          )}
-                          Simpan
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => saveRack(rack)}
+                            disabled={savingRack === rack.rackId}
+                            className="gap-1.5"
+                          >
+                            {savingRack === rack.rackId ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Save className="h-3.5 w-3.5" />
+                            )}
+                            Simpan
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => {
+                              setDeleteTarget(rack);
+                              setDeleteError(null);
+                            }}
+                            disabled={savingRack === rack.rackId}
+                            className="gap-1.5"
+                            title={`Hapus rak ${rack.rackId}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Hapus
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -314,6 +465,200 @@ export default function RackSettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Add Rack Dialog */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5" /> Tambah Rak Baru
+            </DialogTitle>
+            <DialogDescription>
+              Rak baru aktif dengan batas qty kosong (tanpa batas) sampai Anda mengaturnya.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="new-rack-id">Nomor Rak <span className="text-destructive">*</span></Label>
+              <Input
+                id="new-rack-id"
+                placeholder="cth. A0101A"
+                value={newRackId}
+                onChange={(e) => setNewRackId(e.target.value)}
+                disabled={addLoading}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="new-jenis">Jenis Lokasi</Label>
+                <Select value={newJenis} onValueChange={setNewJenis} disabled={addLoading}>
+                  <SelectTrigger id="new-jenis">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="RACKING">RACKING</SelectItem>
+                    <SelectItem value="FLOOR">FLOOR</SelectItem>
+                    <SelectItem value="CONTAINER">CONTAINER</SelectItem>
+                    <SelectItem value="FREEZER">FREEZER</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-entitas">Entitas</Label>
+                <Select
+                  value={newEntitas}
+                  onValueChange={(v) => setNewEntitas(v as 'BBB' | 'BBT')}
+                  disabled={addLoading}
+                >
+                  <SelectTrigger id="new-entitas">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BBB">BBB</SelectItem>
+                    <SelectItem value="BBT">BBT</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="new-status">Status</Label>
+                <Select value={newStatus} onValueChange={setNewStatus} disabled={addLoading}>
+                  <SelectTrigger id="new-status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Active">Active</SelectItem>
+                    <SelectItem value="Nonaktif">Nonaktif</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-maxqty">Batas Qty (opsional)</Label>
+                <Input
+                  id="new-maxqty"
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="Kosong = tanpa batas"
+                  value={newMaxQty}
+                  onChange={(e) => setNewMaxQty(e.target.value)}
+                  disabled={addLoading}
+                />
+              </div>
+            </div>
+            {addError && (
+              <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+                {addError}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setAddOpen(false)} disabled={addLoading}>
+              Batal
+            </Button>
+            <Button type="button" onClick={handleAddRack} disabled={!newRackId.trim() || addLoading}>
+              {addLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+              {addLoading ? 'Menambah...' : 'Tambah Rak'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Rack Dialog */}
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" /> Hapus Rak {deleteTarget?.rackId}?
+            </DialogTitle>
+            <DialogDescription>
+              Rak dengan stok bersih selain nol tidak dapat dihapus. Penghapusan rak
+              permanen dan tidak dapat dibatalkan.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteTarget && (
+            <div className="rounded-lg border bg-muted/50 p-3 text-sm space-y-1">
+              <p><span className="text-muted-foreground">Nomor Rak:</span> <span className="font-mono font-semibold">{deleteTarget.rackId}</span></p>
+              <p><span className="text-muted-foreground">Zona / Entitas:</span> {deleteTarget.jenisLokasi} · {deleteTarget.entitas}</p>
+              <p><span className="text-muted-foreground">Stok Saat Ini:</span> <span className="font-semibold">{deleteTarget.currentQty.toLocaleString('id-ID')} unit</span></p>
+            </div>
+          )}
+          {deleteError && (
+            <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+              {deleteError}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleteLoading}>
+              Batal
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleDeleteRack} disabled={deleteLoading}>
+              {deleteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+              {deleteLoading ? 'Menghapus...' : 'Ya, Hapus Rak'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Import Racks Dialog */}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5" /> Import Rak dari Excel
+            </DialogTitle>
+            <DialogDescription>
+              Unggah Excel daftar rak (mis. hasil Download yang telah diedit).
+              Format kolom: <span className="font-mono">Nomor Rak | Jenis Lokasi | Entitas | Status | Batas Qty</span>.
+              Rak yang sudah ada akan diperbarui.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="rack-import-file">File Excel (.xlsx)</Label>
+              <Input
+                id="rack-import-file"
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+                disabled={importLoading}
+              />
+              <p className="text-xs text-muted-foreground">
+                Baris pertama harus header. “Nomor Rak” wajib; kolom lain boleh kosong (default RACKING/Active/tanpa batas).
+              </p>
+            </div>
+            {importError && (
+              <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+                {importError}
+              </div>
+            )}
+            {importResult && (
+              <div className="space-y-2">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm rounded-lg">
+                  Import selesai: {importResult.created} rak baru dibuat, {importResult.updated} rak diperbarui.
+                </div>
+                {importResult.errors.length > 0 && (
+                  <div className="max-h-40 overflow-y-auto space-y-1 text-sm text-destructive">
+                    {importResult.errors.map((err, idx) => (
+                      <p key={idx}>Baris {err.row} ({err.rackId}): {err.reason}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setImportOpen(false)} disabled={importLoading}>
+              Tutup
+            </Button>
+            <Button type="button" onClick={handleImportRacks} disabled={!importFile || importLoading}>
+              {importLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+              {importLoading ? 'Mengimpor...' : 'Import'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

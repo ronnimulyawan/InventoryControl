@@ -613,6 +613,40 @@ export async function ensureRackExists(
   return { rackId, jenisLokasi: 'RACKING', entitas, status: 'Active', maxQty: null };
 }
 
+/** Create a new rack (Pengaturan Rak → Tambah Rak). */
+export async function createRack(input: {
+  rackId: string;
+  jenisLokasi: string;
+  entitas: 'BBB' | 'BBT';
+  status?: string;
+  maxQty?: number | null;
+}): Promise<WarehouseRack> {
+  const { error } = await supabaseAdmin.from('physical_warehouse').insert({
+    rack_id: input.rackId,
+    jenis_lokasi: input.jenisLokasi,
+    entitas: input.entitas,
+    status: input.status || 'Active',
+    max_qty: input.maxQty ?? null,
+  });
+  if (error) throw new Error(`[physical_warehouse] ${error.message}`);
+  return {
+    rackId: input.rackId,
+    jenisLokasi: input.jenisLokasi,
+    entitas: input.entitas,
+    status: input.status || 'Active',
+    maxQty: input.maxQty ?? null,
+  };
+}
+
+/** Delete a rack row (callers must ensure it holds no stock first). */
+export async function deleteRack(rackId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from('physical_warehouse')
+    .delete()
+    .eq('rack_id', rackId);
+  if (error) throw new Error(`[physical_warehouse] ${error.message}`);
+}
+
 export interface RackDetail {
   rackId: string;
   jenisLokasi: string;
