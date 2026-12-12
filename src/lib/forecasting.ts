@@ -20,51 +20,66 @@ export interface SESForecastResult {
  * @param periods - Number of periods to forecast ahead, default 1
  * @returns Forecast result with daily and 30-day forecasts
  */
+const SES_WINDOW_DAYS = 90;
+const MS_PER_DAY = 86400000;
+
+function jakartaDateStr(input: Date | string): string {
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+function dateOnlyMs(s: string): number {
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return NaN;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
 export function calculateExponentialSmoothingForecast(
   ledgerEntries: LedgerEntry[],
   alpha: number = 0.3,
   periods: number = 1
 ): SESForecastResult {
   // Validate alpha
-  if (alpha <= 0 || alpha > 1) {
+  if (!Number.isFinite(alpha) || alpha <= 0 || alpha > 1) {
     throw new Error('Alpha must be between 0 and 1 (exclusive of 0)');
   }
 
-  // Filter outbound entries (qtyIn < 0) and extract demand as positive values
-  // Sort by timestamp ascending (oldest first)
-  const outboundEntries = ledgerEntries
-    .filter((entry) => entry.qtyIn < 0)
-    .map((entry) => ({
-      date: entry.timestamp,
-      demand: Math.abs(entry.qtyIn),
-    }))
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  // Aggregate outbound demand by CALENDAR DAY (Asia/Jakarta) over the
+  // trailing 90 days, including zero-demand days. (Treating each ledger
+  // transaction as a "day" badly distorts the daily forecast.)
+  const endMs = dateOnlyMs(jakartaDateStr(new Date()));
+  const startMs = endMs - (SES_WINDOW_DAYS - 1) * MS_PER_DAY;
 
-  // If no outbound data, return zero forecast
-  if (outboundEntries.length === 0) {
-    return {
-      forecastDaily: 0,
-      forecast30d: 0,
-      alpha,
-      model: 'SES',
-    };
+  const daily = new Map<string, number>();
+  for (const entry of ledgerEntries) {
+    if (entry.qtyIn >= 0 || !entry.timestamp) continue;
+    const t = new Date(entry.timestamp).getTime();
+    if (!Number.isFinite(t)) continue;
+    const day = jakartaDateStr(new Date(t));
+    const dayMs = dateOnlyMs(day);
+    if (isNaN(dayMs) || dayMs < startMs || dayMs > endMs) continue;
+    daily.set(day, (daily.get(day) || 0) + Math.abs(entry.qtyIn));
   }
 
-  // Initialize SES with first observation
-  let S = outboundEntries[0].demand;
-
-  // Apply SES formula: S_t = alpha * Y_t + (1 - alpha) * S_{t-1}
-  for (let i = 1; i < outboundEntries.length; i++) {
-    const Y_t = outboundEntries[i].demand;
-    S = alpha * Y_t + (1 - alpha) * S;
+  const series: number[] = [];
+  for (let ms = startMs; ms <= endMs; ms += MS_PER_DAY) {
+    const key = new Date(ms).toISOString().slice(0, 10);
+    series.push(daily.get(key) || 0);
   }
 
-  // Forecast for next period(s) - SES forecast is constant (flat)
-  const forecastPerPeriod = S;
+  // SES over daily totals (flat forecast = final level).
+  let S = series[0] ?? 0;
+  for (let i = 1; i < series.length; i++) {
+    S = alpha * series[i] + (1 - alpha) * S;
+  }
 
-  // Convert to daily forecast (assuming each period is one day)
-  // If the data is daily, forecastPerPeriod is already daily
-  const forecastDaily = forecastPerPeriod;
+  const forecastDaily = S;
   const forecast30d = forecastDaily * 30 * periods;
 
   return {

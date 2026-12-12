@@ -1652,19 +1652,22 @@ export async function submitInbound(data: {
   rack6?: string; qtyRack6?: number;
   remarks: string;
 }) {
-  const sku = await getSKUByName(data.namaBarang);
+  const catalogAll = await getCatalog();
+  const skuCandidates = catalogAll.filter(
+    (c) => c.namaBarang.trim().toLowerCase() === data.namaBarang.trim().toLowerCase()
+  );
+  const sku = skuCandidates.find((c) => c.entitas === data.entitas);
   if (!sku) {
+    if (skuCandidates.length > 0) {
+      throw new Error(
+        `SKU "${data.namaBarang}" milik entitas ${skuCandidates[0].entitas}, tidak sesuai dengan entitas inbound ${data.entitas}.`
+      );
+    }
     throw new Error(`SKU "${data.namaBarang}" tidak ditemukan di Catalog.`);
-  }
-  if (sku.entitas !== data.entitas) {
-    throw new Error(
-      `SKU "${data.namaBarang}" milik entitas ${sku.entitas}, tidak sesuai dengan entitas inbound ${data.entitas}.`
-    );
   }
 
   const warehouse = await getWarehouse();
-  const entityWarehouse = warehouse.filter((w) => w.entitas === data.entitas);
-  const validRacks = new Set(entityWarehouse.map((w) => w.rackId));
+  const rackByLowerId = new Map(warehouse.map((w) => [w.rackId.toLowerCase(), w]));
   const racks = [
     { rack: data.rack1, qty: data.qtyRack1 || 0 },
     { rack: data.rack2, qty: data.qtyRack2 || 0 },
@@ -1674,24 +1677,53 @@ export async function submitInbound(data: {
     { rack: data.rack6, qty: data.qtyRack6 || 0 },
   ];
 
+  // Reject negative/non-finite quantities and canonicalize + aggregate
+  // per rack (case-insensitive) before any write.
+  const byRack = new Map<string, { rackId: string; qty: number }>();
   for (const { rack, qty } of racks) {
-    if (rack && qty > 0 && !validRacks.has(rack)) {
+    if (!Number.isFinite(qty) || qty < 0) {
+      throw new Error(`Qty rack tidak valid untuk rack "${rack || '-'}" (harus >= 0)`);
+    }
+    if (!rack || qty === 0) continue;
+    const rec = rackByLowerId.get(rack.toLowerCase());
+    if (!rec || rec.entitas !== data.entitas) {
       throw new Error(
         `Rack "${rack}" tidak ditemukan atau tidak milik entitas ${data.entitas} di Physical_Warehouse.`
       );
+    }
+    const prev = byRack.get(rec.rackId);
+    byRack.set(rec.rackId, { rackId: rec.rackId, qty: (prev?.qty || 0) + qty });
+  }
+
+  // Capacity check (aggregated; only racks with a configured limit).
+  if (byRack.size > 0) {
+    const ledgerNow = await getLedger();
+    const totals = new Map<string, number>();
+    for (const e of ledgerNow) {
+      const k = e.rackId.toLowerCase();
+      totals.set(k, (totals.get(k) || 0) + e.qtyIn);
+    }
+    for (const { rackId, qty } of byRack.values()) {
+      const rec = rackByLowerId.get(rackId.toLowerCase())!;
+      if (rec.maxQty !== null && rec.maxQty !== undefined) {
+        const current = totals.get(rackId.toLowerCase()) || 0;
+        if (current + qty > rec.maxQty) {
+          throw new Error(
+            `Rack ${rackId} melebihi batas qty (saat ini ${current}, batas ${rec.maxQty}, inbound ${qty}).`
+          );
+        }
+      }
     }
   }
 
   let written = 0;
   const timestamp = data.tanggalInbound || new Date().toISOString();
-  for (const { rack, qty } of racks) {
-    if (!rack || qty === 0) continue;
-
+  for (const { rackId, qty } of byRack.values()) {
     await appendLedgerEntry({
-      recordId: `REC-${Date.now()}-${written}`,
+      recordId: `REC-${Date.now()}-${written}-${Math.floor(Math.random() * 1e6)}`,
       timestamp,
       skuName: data.namaBarang,
-      rackId: rack,
+      rackId,
       qtyIn: qty,
       expiredDate: data.tanggalKadaluarsa,
       sjNumber: data.nomorSJ || '',
@@ -1747,18 +1779,50 @@ export async function createPickingList(header: {
     sequence: number;
   }>;
 }): Promise<void> {
-  const { data: pl, error: plErr } = await supabaseAdmin
-    .from('picking_list')
-    .insert({
+  // Try the full insert (RO details + zone/sequence columns); fall back to
+  // the legacy shape when the picking_list_details migration is not applied
+  // yet, so outbound keeps working either way.
+  const tryInsertHeader = async (withDetails: boolean) => {
+    const row: Record<string, unknown> = {
       picking_list_no: header.pickingListNo,
       status: 'PENDING',
       entitas: header.entitas,
-    })
-    .select('id')
-    .single();
-  if (plErr) throw new Error(`[picking_list] ${plErr.message}`);
+    };
+    if (withDetails) {
+      row.ro_number = header.roNumber || '';
+      row.customer = header.customer || '';
+      row.branch = header.branch || '';
+      row.ro_date = header.roDate ? header.roDate.slice(0, 10) : null;
+    }
+    const { data: pl, error } = await supabaseAdmin
+      .from('picking_list')
+      .insert(row)
+      .select('id')
+      .single();
+    if (error) throw error;
+    return pl;
+  };
 
-  const items = header.allocations.map((a) => ({
+  let pl: { id: number };
+  try {
+    pl = await tryInsertHeader(true);
+  } catch {
+    pl = await tryInsertHeader(false);
+  }
+
+  const itemsWithDetails = header.allocations.map((a) => ({
+    picking_list_id: pl.id,
+    sku_name: a.skuName,
+    qty_requested: a.qtyAllocated,
+    qty_allocated: a.qtyAllocated,
+    qty_picked: 0,
+    rack_id: a.rackId,
+    expired_date: a.expiredDate ? a.expiredDate.slice(0, 10) : null,
+    status: 'PENDING',
+    zone: a.zone || '',
+    sequence: a.sequence ?? null,
+  }));
+  const legacyItems = header.allocations.map((a) => ({
     picking_list_id: pl.id,
     sku_name: a.skuName,
     qty_requested: a.qtyAllocated,
@@ -1769,8 +1833,13 @@ export async function createPickingList(header: {
     status: 'PENDING',
   }));
 
-  const { error: itemsErr } = await supabaseAdmin.from('picking_list_items').insert(items);
-  if (itemsErr) throw new Error(`[picking_list_items] ${itemsErr.message}`);
+  const { error: itemsErr } = await supabaseAdmin
+    .from('picking_list_items')
+    .insert(itemsWithDetails);
+  if (itemsErr) {
+    const retry = await supabaseAdmin.from('picking_list_items').insert(legacyItems);
+    if (retry.error) throw new Error(`[picking_list_items] ${retry.error.message}`);
+  }
 }
 
 /**
@@ -1778,7 +1847,7 @@ export async function createPickingList(header: {
  * Picking_List sheet (each allocation = one row).
  */
 export async function getPickingListRows(pickingListNo?: string): Promise<PickingListRow[]> {
-  let headerQuery = supabaseAdmin.from('picking_list').select('id, picking_list_no, entitas, created_at');
+  let headerQuery = supabaseAdmin.from('picking_list').select('*');
   if (pickingListNo) headerQuery = headerQuery.eq('picking_list_no', pickingListNo);
 
   const { data: headers, error: hErr } = await headerQuery;
@@ -1789,25 +1858,38 @@ export async function getPickingListRows(pickingListNo?: string): Promise<Pickin
   const { data: items, error: iErr } = await supabaseAdmin
     .from('picking_list_items')
     .select('*')
-    .in('picking_list_id', headerIds)
-    .order('rack_id', { ascending: true });
+    .in('picking_list_id', headerIds);
   if (iErr) throw new Error(`[picking_list_items] ${iErr.message}`);
 
   const headerMap = new Map(headers.map((h: any) => [h.id, h]));
-  const rows: PickingListRow[] = (items || []).map((it: any, idx: number) => {
+  const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  const sortedItems = [...(items || [])].sort((a: any, b: any) => {
+    const sa =
+      a.sequence === null || a.sequence === undefined
+        ? Number.MAX_SAFE_INTEGER
+        : Number(a.sequence);
+    const sb =
+      b.sequence === null || b.sequence === undefined
+        ? Number.MAX_SAFE_INTEGER
+        : Number(b.sequence);
+    if (sa !== sb) return sa - sb;
+    return collator.compare(String(a.rack_id || ''), String(b.rack_id || ''));
+  });
+  const rows: PickingListRow[] = sortedItems.map((it: any, idx: number) => {
     const h = headerMap.get(it.picking_list_id) as any;
     return {
       pickingListNo: _str(h?.picking_list_no),
-      roNumber: '',
-      customer: '',
-      branch: '',
-      roDate: toDateOnly(h?.created_at),
+      roNumber: _str(h?.ro_number),
+      customer: _str(h?.customer),
+      branch: _str(h?.branch),
+      roDate: h?.ro_date ? toDateOnly(h.ro_date) : toDateOnly(h?.created_at),
       rackId: _str(it.rack_id),
       skuName: _str(it.sku_name),
       qtyPick: _num(it.qty_allocated),
       expiredDate: toDateOnly(it.expired_date),
-      zone: '',
-      sequence: idx + 1,
+      zone: _str(it.zone),
+      sequence:
+        it.sequence === null || it.sequence === undefined ? idx + 1 : _num(it.sequence),
       entitas: _entity(h?.entitas),
       status: _str(it.status),
       timestamp: _str(h?.created_at),

@@ -84,12 +84,14 @@ export function computeAbcClassification(
     { skuName: string; entitas: 'BBB' | 'BBT'; volume: number }
   >();
 
+  const nowMs = Date.now();
   for (const entry of ledgerEntries) {
     if (entry.qtyIn >= 0) continue; // outbound only
     if (!entry.timestamp) continue;
-    if (new Date(entry.timestamp) < windowStart) continue;
+    const ts = new Date(entry.timestamp).getTime();
+    if (!Number.isFinite(ts) || ts < windowStart.getTime() || ts > nowMs) continue;
 
-    const key = entry.skuName.toLowerCase();
+    const key = `${entry.skuName.trim().toLowerCase()}|${entry.entitas}`;
     const existing = bySku.get(key);
     if (existing) {
       existing.volume += Math.abs(entry.qtyIn);
@@ -102,7 +104,9 @@ export function computeAbcClassification(
     }
   }
 
-  const rows = Array.from(bySku.values()).sort((a, b) => b.volume - a.volume);
+  const rows = Array.from(bySku.values()).sort(
+    (a, b) => b.volume - a.volume || a.skuName.localeCompare(b.skuName)
+  );
   const total = rows.reduce((sum, r) => sum + r.volume, 0);
 
   const results: AbcClassificationResult[] = [];
@@ -142,19 +146,21 @@ export function computeSlottingRecommendations(
   lots: InventoryLot[],
   ledger: LedgerEntry[] = []
 ): SlottingRecommendation[] {
-  const classBySku = new Map(classifications.map((c) => [c.skuName.toLowerCase(), c]));
+  const classBySku = new Map(
+    classifications.map((c) => [`${c.skuName.trim().toLowerCase()}|${c.entitas}`, c])
+  );
   const now = Date.now();
 
   const recommendations: SlottingRecommendation[] = [];
 
   for (const sku of activeSkus) {
-    const key = sku.namaBarang.toLowerCase();
-    const classification = classBySku.get(key);
+    const key = sku.namaBarang.trim().toLowerCase();
+    const classification = classBySku.get(`${key}|${sku.entitas}`);
 
     const abc: AbcClassification = classification?.classification ?? 'C';
     const volume = classification?.volume ?? 0;
 
-    const skuLots = lots.filter((l) => l.namaBarang.toLowerCase() === key);
+    const skuLots = lots.filter((l) => l.namaBarang.trim().toLowerCase() === key);
     const dominantLot = [...skuLots].sort((a, b) => b.qtySistem - a.qtySistem)[0];
     const currentRak = dominantLot?.nomorRak || '—';
 
@@ -170,7 +176,7 @@ export function computeSlottingRecommendations(
     let lastOutboundTs = -Infinity;
     for (const e of ledger) {
       if (e.qtyIn >= 0) continue;
-      if (e.skuName.toLowerCase() !== key || !e.timestamp) continue;
+      if (e.skuName.trim().toLowerCase() !== key || !e.timestamp) continue;
       const t = new Date(e.timestamp).getTime();
       if (!Number.isFinite(t)) continue;
       if (t > lastOutboundTs) {

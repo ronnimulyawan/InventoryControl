@@ -60,12 +60,16 @@ function createMockLedgerEntry(overrides: Partial<LedgerEntry> = {}): LedgerEntr
   };
 }
 
+function daysAgoISO(days: number): string {
+  return new Date(Date.now() - days * 86400000).toISOString();
+}
+
 console.log('=== Suite: forecasting.ts ===');
 
 test('exponential smoothing weights recent history', () => {
   // Create ledger entries with increasing demand over time
   // Older entries should have less weight than newer ones
-  const baseDate = new Date('2024-01-01');
+  const baseDate = new Date(Date.now() - 4 * 86400000);
   
   const entries: LedgerEntry[] = [
     createMockLedgerEntry({
@@ -90,28 +94,22 @@ test('exponential smoothing weights recent history', () => {
     }),
   ];
 
-  // With alpha=0.3, recent values should have more influence
-  // Manual calculation:
-  // S1 = 10 (initial)
-  // S2 = 0.3*20 + 0.7*10 = 6 + 7 = 13
-  // S3 = 0.3*30 + 0.7*13 = 9 + 9.1 = 18.1
-  // S4 = 0.3*40 + 0.7*18.1 = 12 + 12.67 = 24.67
-  // S5 = 0.3*50 + 0.7*24.67 = 15 + 17.269 = 32.269
-  // Forecast = 32.269
-  // forecast30d = 32.269 * 30 = 968.07
+  // Daily aggregation over trailing 90 days (85 leading zero days stay 0):
+  // S(10)=3, S(20)=8.1, S(30)=14.67, S(40)=22.269, S(50)=30.588
+  // Forecast ≈ 30.59/day; forecast30d ≈ 917.65
   
   const result = calculateExponentialSmoothingForecast(entries, 0.3);
   
   expect(result.model).toBe('SES');
   expect(result.alpha).toBe(0.3);
-  expect(result.forecastDaily).toBeCloseTo(32.27, 2);
-  expect(result.forecast30d).toBeCloseTo(968.07, 2);
+  expect(result.forecastDaily).toBeCloseTo(30.59, 2);
+  expect(result.forecast30d).toBeCloseTo(917.65, 2);
 });
 
 test('SES uses default alpha=0.3 when not provided', () => {
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: -10, timestamp: '2024-01-01T00:00:00Z' }),
-    createMockLedgerEntry({ qtyIn: -20, timestamp: '2024-01-02T00:00:00Z' }),
+    createMockLedgerEntry({ qtyIn: -10, timestamp: daysAgoISO(2) }),
+    createMockLedgerEntry({ qtyIn: -20, timestamp: daysAgoISO(1) }),
   ];
 
   const result = calculateExponentialSmoothingForecast(entries);
@@ -122,8 +120,8 @@ test('SES uses default alpha=0.3 when not provided', () => {
 test('SES handles zero outbound gracefully', () => {
   // Only inbound entries (positive qtyIn)
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: 100, timestamp: '2024-01-01T00:00:00Z' }),
-    createMockLedgerEntry({ qtyIn: 50, timestamp: '2024-01-02T00:00:00Z' }),
+    createMockLedgerEntry({ qtyIn: 100, timestamp: daysAgoISO(2) }),
+    createMockLedgerEntry({ qtyIn: 50, timestamp: daysAgoISO(1) }),
   ];
 
   const result = calculateExponentialSmoothingForecast(entries);
@@ -143,34 +141,31 @@ test('SES handles empty ledger', () => {
 
 test('SES only counts OUTBOUND (qtyIn < 0) as demand', () => {
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: -10, timestamp: '2024-01-01T00:00:00Z' }),  // outbound
-    createMockLedgerEntry({ qtyIn: 100, timestamp: '2024-01-02T00:00:00Z' }),  // inbound (should be ignored)
-    createMockLedgerEntry({ qtyIn: -20, timestamp: '2024-01-03T00:00:00Z' }),  // outbound
+    createMockLedgerEntry({ qtyIn: -10, timestamp: daysAgoISO(2) }),  // outbound
+    createMockLedgerEntry({ qtyIn: 100, timestamp: daysAgoISO(1) }),  // inbound (should be ignored)
+    createMockLedgerEntry({ qtyIn: -20, timestamp: daysAgoISO(0) }),  // outbound
   ];
 
-  // Should only use -10 and -20 (demand = 10, 20)
-  // S1 = 10
-  // S2 = 0.3*20 + 0.7*10 = 13
+  // Daily series tail: 10 (2d ago), 0 (yesterday, inbound ignored), 20 (today)
+  // S = 3 -> 2.1 -> 0.3*20 + 0.7*2.1 = 7.47
   const result = calculateExponentialSmoothingForecast(entries, 0.3);
   
-  expect(result.forecastDaily).toBeCloseTo(13, 2);
+  expect(result.forecastDaily).toBeCloseTo(7.47, 2);
 });
 
 test('SES sorts entries by date ascending before calculation', () => {
   // Provide entries out of order
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: -30, timestamp: '2024-01-03T00:00:00Z' }),  // newest
-    createMockLedgerEntry({ qtyIn: -10, timestamp: '2024-01-01T00:00:00Z' }),  // oldest
-    createMockLedgerEntry({ qtyIn: -20, timestamp: '2024-01-02T00:00:00Z' }),  // middle
+    createMockLedgerEntry({ qtyIn: -30, timestamp: daysAgoISO(0) }),  // newest
+    createMockLedgerEntry({ qtyIn: -10, timestamp: daysAgoISO(2) }),  // oldest
+    createMockLedgerEntry({ qtyIn: -20, timestamp: daysAgoISO(1) }),  // middle
   ];
 
-  // After sorting: 10, 20, 30
-  // S1 = 10
-  // S2 = 0.3*20 + 0.7*10 = 13
-  // S3 = 0.3*30 + 0.7*13 = 18.1
+  // Daily series tail: 10, 20, 30 (sorted by day regardless of input order)
+  // From zero seed: 3 -> 8.1 -> 14.67
   const result = calculateExponentialSmoothingForecast(entries, 0.3);
   
-  expect(result.forecastDaily).toBeCloseTo(18.1, 1);
+  expect(result.forecastDaily).toBeCloseTo(14.67, 1);
 });
 
 test('DOS calculates days correctly without division by zero', () => {
@@ -197,7 +192,7 @@ test('DOS with zero stock returns 0 when forecast > 0', () => {
 
 test('SES throws on invalid alpha', () => {
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: -10, timestamp: '2024-01-01T00:00:00Z' }),
+    createMockLedgerEntry({ qtyIn: -10, timestamp: daysAgoISO(2) }),
   ];
 
   let threw = false;
@@ -227,9 +222,9 @@ test('SES throws on invalid alpha', () => {
 
 test('SES alpha=1 gives weight only to most recent observation', () => {
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: -10, timestamp: '2024-01-01T00:00:00Z' }),
-    createMockLedgerEntry({ qtyIn: -20, timestamp: '2024-01-02T00:00:00Z' }),
-    createMockLedgerEntry({ qtyIn: -30, timestamp: '2024-01-03T00:00:00Z' }),
+    createMockLedgerEntry({ qtyIn: -10, timestamp: daysAgoISO(2) }),
+    createMockLedgerEntry({ qtyIn: -20, timestamp: daysAgoISO(1) }),
+    createMockLedgerEntry({ qtyIn: -30, timestamp: daysAgoISO(0) }),
   ];
 
   // With alpha=1: S_t = Y_t (only most recent matters)
@@ -243,17 +238,16 @@ test('SES alpha=1 gives weight only to most recent observation', () => {
 
 test('SES alpha close to 0 smooths heavily toward the initial seed value', () => {
   const entries: LedgerEntry[] = [
-    createMockLedgerEntry({ qtyIn: -10, timestamp: '2024-01-01T00:00:00Z' }),
-    createMockLedgerEntry({ qtyIn: -20, timestamp: '2024-01-02T00:00:00Z' }),
-    createMockLedgerEntry({ qtyIn: -30, timestamp: '2024-01-03T00:00:00Z' }),
+    createMockLedgerEntry({ qtyIn: -10, timestamp: daysAgoISO(2) }),
+    createMockLedgerEntry({ qtyIn: -20, timestamp: daysAgoISO(1) }),
+    createMockLedgerEntry({ qtyIn: -30, timestamp: daysAgoISO(0) }),
   ];
 
-  // Seeded with S1 = 10 when alpha is tiny:
-  // S2 = 0.01*20 + 0.99*10 = 0.2 + 9.9 = 10.1
-  // S3 = 0.01*30 + 0.99*10.1 = 0.3 + 9.999 = 10.299
+  // Zero-seeded daily series tail 10, 20, 30 with alpha=0.01:
+  // S = 0.1 -> 0.299 -> 0.596 ≈ 0.6
   const result = calculateExponentialSmoothingForecast(entries, 0.01);
   
-  expect(result.forecastDaily).toBeCloseTo(10.3, 1);
+  expect(result.forecastDaily).toBeCloseTo(0.6, 1);
 });
 
 // Summary of results

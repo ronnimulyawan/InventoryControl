@@ -52,10 +52,19 @@ export interface AnalyticsResult {
 /**
  * Total on-hand system quantity for a SKU across all of its lots.
  */
-function currentStockFor(lots: InventoryLot[], skuName: string): number {
-  const key = skuName.toLowerCase();
+function currentStockFor(
+  lots: InventoryLot[],
+  skuName: string,
+  entitas: string
+): number {
+  const key = skuName.trim().toLowerCase();
   return lots
-    .filter((l) => l.namaBarang.toLowerCase() === key && l.qtySistem > 0)
+    .filter(
+      (l) =>
+        l.namaBarang.trim().toLowerCase() === key &&
+        l.entitas === entitas &&
+        l.qtySistem > 0
+    )
     .reduce((sum, l) => sum + l.qtySistem, 0);
 }
 
@@ -66,16 +75,46 @@ function currentStockFor(lots: InventoryLot[], skuName: string): number {
 function outboundQtyInWindow(
   ledger: LedgerEntry[],
   skuName: string,
+  entitas: string,
   days: number,
   now: Date
 ): number {
-  const key = skuName.toLowerCase();
+  const key = skuName.trim().toLowerCase();
   const cutoff = now.getTime() - days * MS_PER_DAY;
   let total = 0;
   for (const e of ledger) {
-    if (e.skuName.toLowerCase() !== key || e.qtyIn >= 0 || !e.timestamp) continue;
+    if (
+      e.skuName.trim().toLowerCase() !== key ||
+      e.entitas !== entitas ||
+      e.qtyIn >= 0 ||
+      !e.timestamp
+    )
+      continue;
     const ts = new Date(e.timestamp).getTime();
-    if (ts >= cutoff && ts <= now.getTime()) total += Math.abs(e.qtyIn);
+    if (Number.isFinite(ts) && ts >= cutoff && ts <= now.getTime())
+      total += Math.abs(e.qtyIn);
+  }
+  return total;
+}
+
+/** Net stock quantity for a SKU+entity strictly before `cutoffMs` (window start). */
+function stockBeforeWindow(
+  ledger: LedgerEntry[],
+  skuName: string,
+  entitas: string,
+  cutoffMs: number
+): number {
+  const key = skuName.trim().toLowerCase();
+  let total = 0;
+  for (const e of ledger) {
+    if (
+      e.skuName.trim().toLowerCase() !== key ||
+      e.entitas !== entitas ||
+      !e.timestamp
+    )
+      continue;
+    const ts = new Date(e.timestamp).getTime();
+    if (Number.isFinite(ts) && ts < cutoffMs) total += e.qtyIn;
   }
   return total;
 }
@@ -85,26 +124,32 @@ function outboundQtyInWindow(
  * volume, B = next 15%, C = remaining 5%. SKUs with no volume land in C.
  */
 export function classifyAbc(
-  entries: Array<{ skuName: string; volume: number }>
+  entries: Array<{ skuName: string; entitas?: string; volume: number }>
 ): Map<string, AbcClass> {
   const result = new Map<string, AbcClass>();
+  const keyOf = (e: { skuName: string; entitas?: string }) =>
+    `${e.skuName.trim().toLowerCase()}|${(e.entitas || '').toUpperCase()}`;
   const totalVolume = entries.reduce((s, e) => s + e.volume, 0);
   if (totalVolume <= 0) {
-    for (const e of entries) result.set(e.skuName.toLowerCase(), 'C');
+    for (const e of entries) result.set(keyOf(e), 'C');
     return result;
   }
 
-  const sorted = [...entries].sort((a, b) => b.volume - a.volume);
+  // Deterministic: volume desc, then name asc for ties.
+  const sorted = [...entries].sort(
+    (a, b) => b.volume - a.volume || a.skuName.localeCompare(b.skuName)
+  );
   let cumulative = 0;
   for (const entry of sorted) {
     // Cumulative share once this SKU is included.
     cumulative += entry.volume;
     const pct = (cumulative / totalVolume) * 100;
     let cls: AbcClass;
-    if (pct <= 80) cls = 'A';
+    if (sorted.length === 1) cls = 'A';
+    else if (pct <= 80) cls = 'A';
     else if (pct <= 95) cls = 'B';
     else cls = 'C';
-    result.set(entry.skuName.toLowerCase(), cls);
+    result.set(keyOf(entry), cls);
   }
   return result;
 }
@@ -132,8 +177,8 @@ export function filterAnalyticsItems(
 /**
  * Compute the full analytics dataset for a set of active SKUs.
  *
- * turnover      = (outbound value over 90 days * 4) / inventory value
- *                 (annualized; 90 days * 4 ≈ 1 year)
+ * turnover      = annualized COGS / AVERAGE inventory value
+ *                 (mean of beginning-of-window and current value)
  * carryingCost  = inventory value * CARRYING_COST_RATE
  */
 export function computeAnalytics(
@@ -144,27 +189,39 @@ export function computeAnalytics(
 ): AnalyticsResult {
   const volumes = catalog.map((c) => ({
     skuName: c.namaBarang,
-    volume: outboundQtyInWindow(ledger, c.namaBarang, 90, now),
+    entitas: c.entitas,
+    volume: outboundQtyInWindow(ledger, c.namaBarang, c.entitas, 90, now),
   }));
   const abc = classifyAbc(volumes);
 
   const items: AnalyticsItem[] = catalog.map((entry) => {
-    const currentStock = currentStockFor(lots, entry.namaBarang);
+    const currentStock = currentStockFor(lots, entry.namaBarang, entry.entitas);
     const unitCost = entry.unitCost || 0;
     const inventoryValue = currentStock * unitCost;
 
     // Per-SKU ledger slice for the smoothing forecast.
-    const key = entry.namaBarang.toLowerCase();
-    const skuLedger = ledger.filter((e) => e.skuName.toLowerCase() === key);
+    const key = entry.namaBarang.trim().toLowerCase();
+    const skuLedger = ledger.filter(
+      (e) => e.skuName.trim().toLowerCase() === key && e.entitas === entry.entitas
+    );
     const { forecastDaily, forecast30d } = calculateExponentialSmoothingForecast(skuLedger);
 
     const daysOfSupply = calculateDaysOfSupply(currentStock, forecastDaily);
 
-    const outbound90 = volumes.find(
-      (v) => v.skuName.toLowerCase() === key
-    )?.volume ?? 0;
-    const annualizedCogs = outbound90 * unitCost * 4;
-    const turnover = inventoryValue > 0 ? annualizedCogs / inventoryValue : 0;
+    const outbound90 =
+      volumes.find(
+        (v) => v.skuName.trim().toLowerCase() === key && v.entitas === entry.entitas
+      )?.volume ?? 0;
+    // Average inventory value: mean of beginning-of-window and current.
+    const windowStartMs = now.getTime() - 90 * MS_PER_DAY;
+    const beginningQty = Math.max(
+      0,
+      stockBeforeWindow(ledger, entry.namaBarang, entry.entitas, windowStartMs)
+    );
+    const beginningValue = beginningQty * unitCost;
+    const avgInventoryValue = (beginningValue + inventoryValue) / 2;
+    const annualizedCogs = outbound90 * unitCost * (365 / 90);
+    const turnover = avgInventoryValue > 0 ? annualizedCogs / avgInventoryValue : 0;
 
     return {
       skuName: entry.namaBarang,
@@ -179,7 +236,7 @@ export function computeAnalytics(
       daysOfSupply,
       turnover: Math.round(turnover * 100) / 100,
       carryingCost: inventoryValue * CARRYING_COST_RATE,
-      classification: abc.get(key) || 'C',
+      classification: abc.get(`${key}|${entry.entitas.toUpperCase()}`) || 'C',
     };
   });
 

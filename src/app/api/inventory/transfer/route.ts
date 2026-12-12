@@ -135,14 +135,32 @@ export async function POST(request: Request) {
       remarks: `TRANSFER_STOCK ke ${toRack}`,
       entitas,
     });
-    await appendLedgerEntry({
-      skuName: sku,
-      rackId: toRack,
-      qtyIn: transferQty,
-      expiredDate: exp || undefined,
-      remarks: `TRANSFER_STOCK dari ${fromRack}`,
-      entitas,
-    });
+    try {
+      await appendLedgerEntry({
+        skuName: sku,
+        rackId: toRack,
+        qtyIn: transferQty,
+        expiredDate: exp || undefined,
+        remarks: `TRANSFER_STOCK dari ${fromRack}`,
+        entitas,
+      });
+    } catch (err) {
+      // Compensate: restore source stock, then surface the failure so
+      // stock never vanishes between racks.
+      try {
+        await appendLedgerEntry({
+          skuName: sku,
+          rackId: fromRack,
+          qtyIn: transferQty,
+          expiredDate: exp || undefined,
+          remarks: `TRANSFER_STOCK_ROLLBACK dari kegagalan ke ${toRack}`,
+          entitas,
+        });
+      } catch {
+        // best effort — the original error matters more
+      }
+      throw err;
+    }
 
     try {
       await logAuditAction({
