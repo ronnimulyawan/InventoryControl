@@ -36,6 +36,7 @@ import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 
 interface StockLot {
+  skuId: string;
   skuName: string;
   entitas: string;
   rackId: string;
@@ -398,6 +399,7 @@ function InventoryContent() {
                 <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
                   <TableRow>
                     <TableHead className="w-12 text-center">No</TableHead>
+                    <TableHead className="w-28">Nomor SKU</TableHead>
                     <TableHead>Nama Barang</TableHead>
                     <TableHead className="w-36">Nomor Rak</TableHead>
                     <TableHead className="w-28 text-right">Qty</TableHead>
@@ -414,6 +416,7 @@ function InventoryContent() {
                       <TableCell className="text-center text-sm text-muted-foreground">
                         {idx + 1}
                       </TableCell>
+                      <TableCell className="font-mono text-xs">{lot.skuId || '-'}</TableCell>
                       <TableCell className="text-sm font-medium">{lot.skuName}</TableCell>
                       <TableCell className="font-mono text-sm">{lot.rackId}</TableCell>
                       <TableCell className="text-right text-sm font-semibold">
