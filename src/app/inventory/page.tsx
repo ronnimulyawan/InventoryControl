@@ -29,6 +29,7 @@ import {
   ArrowRightLeft,
   Check,
   Globe,
+  Trash2,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
@@ -206,6 +207,37 @@ function InventoryContent() {
     }
   };
 
+  // Delete lot state
+  const [deleteLot, setDeleteLot] = useState<StockLot | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteLot = async () => {
+    if (!deleteLot) return;
+    setDeleteLoading(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch('/api/inventory/delete-lot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          skuName: deleteLot.skuName,
+          rackId: deleteLot.rackId,
+          expiredDate: deleteLot.expiredDate,
+          entitas: deleteLot.entitas,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus item stok');
+      setDeleteLot(null);
+      fetchData();
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : 'Gagal menghapus item stok');
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
   const handleImport = async () => {
     if (!importFile) return;
     setImportLoading(true);
@@ -365,7 +397,7 @@ function InventoryContent() {
                     <TableHead className="w-36">Nomor Rak</TableHead>
                     <TableHead className="w-28 text-right">Qty</TableHead>
                     <TableHead className="w-52 text-center">Tanggal Kadaluwarsa</TableHead>
-                    <TableHead className="w-36 text-center">Aksi</TableHead>
+                    <TableHead className="w-52 text-center">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -386,14 +418,28 @@ function InventoryContent() {
                         {formatDateLong(lot.expiredDate)}
                       </TableCell>
                       <TableCell className="text-center">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openTransfer(lot)}
-                          className="gap-1.5"
-                        >
-                          <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer
-                        </Button>
+                        <div className="flex items-center justify-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openTransfer(lot)}
+                            className="gap-1.5"
+                          >
+                            <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => {
+                              setDeleteLot(lot);
+                              setDeleteError(null);
+                            }}
+                            className="gap-1.5"
+                            title={`Hapus lot ${lot.skuName} di rak ${lot.rackId}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Hapus
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -642,6 +688,49 @@ function InventoryContent() {
                 {transferLoading ? 'Memindahkan...' : 'Transfer'}
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Lot Dialog */}
+      <Dialog
+        open={deleteLot !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteLot(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" /> Hapus Item Stok?
+            </DialogTitle>
+            <DialogDescription>
+              Lot ini akan dikosongkan dari stok (qty dibuat nol lewat penyesuaian
+              Ledger yang teraudit). Tindakan ini tidak dapat dibatalkan dari
+              halaman ini.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteLot && (
+            <div className="rounded-lg border bg-muted/50 p-3 text-sm space-y-1">
+              <p><span className="text-muted-foreground">Nama Barang:</span> <span className="font-semibold">{deleteLot.skuName}</span></p>
+              <p><span className="text-muted-foreground">Nomor Rak:</span> <span className="font-mono font-semibold">{deleteLot.rackId}</span></p>
+              <p><span className="text-muted-foreground">Qty:</span> <span className="font-semibold">{deleteLot.qty.toLocaleString('id-ID')} unit</span></p>
+              <p><span className="text-muted-foreground">Tanggal Kadaluwarsa:</span> <span className="font-semibold">{formatDateLong(deleteLot.expiredDate)}</span></p>
+            </div>
+          )}
+          {deleteError && (
+            <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+              {deleteError}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteLot(null)} disabled={deleteLoading}>
+              Batal
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleDeleteLot} disabled={deleteLoading}>
+              {deleteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+              {deleteLoading ? 'Menghapus...' : 'Ya, Hapus Item'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
