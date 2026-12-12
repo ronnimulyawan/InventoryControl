@@ -204,11 +204,11 @@ export function NavBar() {
     }))
     .filter((section) => section.items.length > 0);
 
-  // Default: semua grup menu (Utama, Operasional Gudang, Analisis & Laporan,
-  // Pengaturan) tertutup saat aplikasi dibuka. Pengguna bisa membukanya manual.
+  // Default saat aplikasi dibuka: grup Operasional Gudang terbuka; grup lain
+  // (Utama, Analisis & Laporan, Pengaturan) tertutup.
   useEffect(() => {
     const initialState: Record<string, boolean> = {};
-    filteredSections.forEach((s) => (initialState[s.key] = false));
+    filteredSections.forEach((s) => (initialState[s.key] = s.key === 'operasional'));
     setOpenSections(initialState);
   }, [role]);
 
