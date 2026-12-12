@@ -256,7 +256,7 @@ export function NavBar() {
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300 ease-in-out',
-          collapsed ? 'w-20 lg:w-20' : 'w-72 lg:w-72',
+          collapsed ? 'w-16 lg:w-16' : 'w-64 lg:w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
@@ -386,7 +386,7 @@ export function NavBar() {
                         href={item.href}
                         title={item.label}
                         className={cn(
-                          'flex justify-center py-2.5 rounded-xl text-sm font-medium transition-all group relative',
+                          'flex justify-center py-2 rounded-lg text-sm font-medium transition-all group relative',
                           isActive
                             ? 'bg-primary text-primary-foreground shadow-md'
                             : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
@@ -414,7 +414,7 @@ export function NavBar() {
                   <button
                     onClick={() => toggleSection(section.key)}
                     className={cn(
-                      'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors hover:bg-sidebar-accent/60',
+                      'w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors hover:bg-sidebar-accent/60',
                       'text-sidebar-foreground/60'
                     )}
                     style={{ paddingLeft: '0.75rem' }}
@@ -440,7 +440,7 @@ export function NavBar() {
                           key={item.href}
                           href={item.href}
                           className={cn(
-                            'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group relative',
+                            'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all group relative',
                             isActive
                               ? 'bg-primary text-primary-foreground shadow-md font-semibold'
                               : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
