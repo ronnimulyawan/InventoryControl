@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLedger, getCatalog, appendLedgerEntry, EntityFilter } from '@/lib/db';
+import { getLedger, getCatalog, getWarehouse, appendLedgerEntry, EntityFilter } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
@@ -12,6 +12,33 @@ function assertCanWrite(role: string | undefined): string | null {
     return 'Akses ditolak: hanya Super Admin dan Manager yang dapat mengimpor inventory';
   }
   return null;
+}
+
+/**
+ * Parse an Excel expiry cell into a local calendar date (YYYY-MM-DD).
+ * Returns '' for empty, null for unparseable (caller rejects the row).
+ */
+function parseExpiryCell(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return '';
+  if (raw instanceof Date) {
+    if (isNaN(raw.getTime())) return null;
+    return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    // Excel serial date (epoch 1899-12-30 UTC).
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(raw) * 86400000);
+    if (isNaN(d.getTime())) return null;
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
+  const s = String(raw).trim();
+  if (s === '' || s === '-') return '';
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+  const dmy = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /**
@@ -74,23 +101,28 @@ export async function POST(request: Request) {
     const idxExp = findCol('Tanggal Kadaluwarsa', 'Expired Date', 'Exp Date', 'Kadaluwarsa');
     const idxQty = findCol('Qty Fisik', 'Qty', 'Qty Fisik SOH', 'Jumlah', 'QTY');
 
-    if (idxSku < 0 || idxQty < 0) {
+    if (idxSku < 0 || idxRack < 0 || idxQty < 0) {
       return NextResponse.json(
         {
           error:
-            'Header tidak valid. Kolom "Nama Barang" dan "Qty Fisik" wajib ada. Format: Nama Barang | Rak | Tanggal Kadaluwarsa | Qty Fisik',
+            'Header tidak valid. Kolom "Nama Barang", "Rak", dan "Qty Fisik" wajib ada. Format: Nama Barang | Rak | Tanggal Kadaluwarsa | Qty Fisik',
         },
         { status: 400 }
       );
     }
 
-    const [ledger, catalog] = await Promise.all([getLedger(), getCatalog()]);
-    const catalogByName = new Map(catalog.map((c) => [c.namaBarang.toLowerCase(), c]));
+    const [ledger, catalog, warehouse] = await Promise.all([
+      getLedger(),
+      getCatalog(),
+      getWarehouse(),
+    ]);
+    const catalogByName = new Map(catalog.map((c) => [c.namaBarang.trim().toLowerCase(), c]));
+    const rackByLowerId = new Map(warehouse.map((w) => [w.rackId.toLowerCase(), w]));
 
-    // Qty sistem saat ini per (sku|rack|expiry).
+    // Qty sistem saat ini per (sku|rack|expiry), rack case-insensitive.
     const sysQty = new Map<string, number>();
     for (const e of ledger) {
-      const key = `${e.skuName.toLowerCase()}|${e.rackId}|${e.expiredDate || ''}`;
+      const key = `${e.skuName.trim().toLowerCase()}|${e.rackId.toLowerCase()}|${e.expiredDate || ''}`;
       sysQty.set(key, (sysQty.get(key) || 0) + e.qtyIn);
     }
 
@@ -104,20 +136,37 @@ export async function POST(request: Request) {
       if (!skuName) continue;
 
       const rowNum = i + 1;
-      const rackId = idxRack >= 0 ? String(row[idxRack] ?? '').trim() : '';
-      const expRaw = idxExp >= 0 ? String(row[idxExp] ?? '').trim() : '';
-      const qtyFisik = Number(String(row[idxQty] ?? '').replace(/[^\d.-]/g, ''));
 
-      if (isNaN(qtyFisik)) {
-        errors.push({ row: rowNum, sku: skuName, reason: 'Qty Fisik tidak valid' });
+      // Rack is required and must exist (canonicalized from warehouse).
+      const rackInput = String(row[idxRack] ?? '').trim();
+      const rack = rackInput ? rackByLowerId.get(rackInput.toLowerCase()) : undefined;
+      if (!rack) {
+        errors.push({
+          row: rowNum,
+          sku: skuName,
+          reason: rackInput ? `Rak ${rackInput} tidak ditemukan` : 'Rak wajib diisi',
+        });
+        continue;
+      }
+      const rackId = rack.rackId;
+
+      // Strict physical qty: blank/text/negative are errors, never zero.
+      const qtyStr = String(row[idxQty] ?? '').trim();
+      const qtyFisik = qtyStr === '' ? NaN : Number(qtyStr.replace(/[^\d.-]/g, ''));
+      if (!Number.isFinite(qtyFisik) || qtyFisik < 0) {
+        errors.push({
+          row: rowNum,
+          sku: skuName,
+          reason: 'Qty Fisik tidak valid (harus angka >= 0)',
+        });
         continue;
       }
 
-      // Normalisasi tanggal kedaluwarsa ke YYYY-MM-DD jika memungkinkan.
-      let expiredDate = '';
-      if (expRaw && expRaw !== '-') {
-        const d = new Date(expRaw);
-        expiredDate = isNaN(d.getTime()) ? expRaw : d.toISOString().slice(0, 10);
+      // Strict expiry parse to a local calendar date (YYYY-MM-DD).
+      const expiredDate = parseExpiryCell(idxExp >= 0 ? row[idxExp] : '');
+      if (expiredDate === null) {
+        errors.push({ row: rowNum, sku: skuName, reason: 'Tanggal kedaluwarsa tidak valid' });
+        continue;
       }
 
       const cat = catalogByName.get(skuName.toLowerCase());
@@ -127,44 +176,65 @@ export async function POST(request: Request) {
       }
 
       const entitas: 'BBB' | 'BBT' = cat.entitas === 'BBT' ? 'BBT' : 'BBB';
+      if (rack.entitas !== entitas) {
+        errors.push({
+          row: rowNum,
+          sku: skuName,
+          reason: `Entitas rak ${rackId} (${rack.entitas}) tidak sesuai SKU (${entitas})`,
+        });
+        continue;
+      }
       if (entity !== 'ALL' && entitas !== entity) {
         errors.push({ row: rowNum, sku: skuName, reason: `SKU bukan entitas ${entity}` });
         continue;
       }
 
-      const key = `${skuName.toLowerCase()}|${rackId}|${expiredDate}`;
+      const key = `${skuName.trim().toLowerCase()}|${rackId.toLowerCase()}|${expiredDate}`;
       const current = sysQty.get(key) || 0;
       const diff = qtyFisik - current;
 
       if (diff !== 0) {
-        await appendLedgerEntry({
-          skuName: cat.namaBarang,
-          rackId,
-          qtyIn: diff,
-          expiredDate: expiredDate || undefined,
-          sjNumber: '',
-          remarks: 'IMPORT_INVENTORY',
-          entitas,
-        });
-        sysQty.set(key, qtyFisik);
-        adjusted += 1;
+        try {
+          await appendLedgerEntry({
+            skuName: cat.namaBarang,
+            rackId,
+            qtyIn: diff,
+            expiredDate: expiredDate || undefined,
+            sjNumber: '',
+            remarks: 'IMPORT_INVENTORY',
+            entitas,
+          });
+          sysQty.set(key, qtyFisik);
+          adjusted += 1;
+        } catch (err) {
+          errors.push({
+            row: rowNum,
+            sku: skuName,
+            reason: `Gagal menyimpan penyesuaian: ${err instanceof Error ? err.message : String(err)}`,
+          });
+          continue;
+        }
       }
 
       imported += 1;
     }
 
-    await logAuditAction({
-      userId: session?.user?.email || 'unknown',
-      action: 'UPDATE',
-      entity: 'ledger',
-      recordId: 'inventory-import',
-      newValues: {
-        imported,
-        adjusted,
-        errors: errors.length,
-        entity,
-      },
-    });
+    try {
+      await logAuditAction({
+        userId: session?.user?.email || 'unknown',
+        action: 'UPDATE',
+        entity: 'ledger',
+        recordId: 'inventory-import',
+        newValues: {
+          imported,
+          adjusted,
+          errors: errors.length,
+          entity,
+        },
+      });
+    } catch (auditErr) {
+      console.error('Import audit log failed (non-fatal):', auditErr);
+    }
 
     return NextResponse.json({
       success: true,

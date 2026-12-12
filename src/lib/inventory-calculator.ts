@@ -9,7 +9,7 @@ export interface CalculatorResult {
   currentStock: number; // sum of qty > 0 lots
   unitCost: number;
   avgDailyUsage: number; // from last 30 days outbound ledger
-  doi: number; // currentStock / avgDailyUsage (Infinity if no usage)
+  doi: number; // currentStock / avgDailyUsage (999 sentinel if no usage)
   leadTimeDays: number;
   safetyStockDays: number;
   coverageDays: number; // doi - leadTimeDays
@@ -48,7 +48,9 @@ export function calculateInventoryMetrics(input: CalculatorInput): CalculatorRes
     const currentStock = lots
       .filter(
         (lot) =>
-          lot.namaBarang.toLowerCase() === skuName.toLowerCase() && lot.qtySistem > 0
+          lot.namaBarang.toLowerCase() === skuName.toLowerCase() &&
+          lot.entitas === entitas &&
+          lot.qtySistem > 0
       )
       .reduce((sum, lot) => sum + lot.qtySistem, 0);
 
@@ -56,15 +58,16 @@ export function calculateInventoryMetrics(input: CalculatorInput): CalculatorRes
     const unitCost = catalogEntry.unitCost || 0;
 
     // 2c. avgDailyUsage (from last 30 days outbound ledger)
-    const thirtyDaysAgo = new Date();
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    const outboundLedgerEntries = ledger.filter(
-      (entry) =>
-        entry.skuName.toLowerCase() === skuName.toLowerCase() &&
-        entry.qtyIn < 0 &&
-        new Date(entry.timestamp) >= thirtyDaysAgo
-    );
+    const outboundLedgerEntries = ledger.filter((entry) => {
+      if (entry.skuName.toLowerCase() !== skuName.toLowerCase()) return false;
+      if (entry.entitas !== entitas || entry.qtyIn >= 0) return false;
+      const t = new Date(entry.timestamp).getTime();
+      return Number.isFinite(t) && t >= thirtyDaysAgo.getTime() && t <= now.getTime();
+    });
 
     const totalOutboundQty = outboundLedgerEntries.reduce(
       (sum, entry) => sum + Math.abs(entry.qtyIn),
@@ -72,21 +75,27 @@ export function calculateInventoryMetrics(input: CalculatorInput): CalculatorRes
     );
     const avgDailyUsage = outboundLedgerEntries.length > 0 ? totalOutboundQty / 30 : 0;
 
-    // 2d. doi
-    const doi = avgDailyUsage > 0 ? currentStock / avgDailyUsage : Infinity;
+    // 2d. doi (999 sentinel = no recorded usage; keeps JSON finite)
+    const doi = avgDailyUsage > 0 ? currentStock / avgDailyUsage : 999;
 
-    // From catalog
-    const leadTimeDays = catalogEntry.leadTimeDays;
-    const safetyStockDays = catalogEntry.safetyStockDays;
+    // From catalog (fall back to defaults on invalid values)
+    const leadTimeDays = Number.isFinite(catalogEntry.leadTimeDays)
+      ? catalogEntry.leadTimeDays
+      : 3;
+    const safetyStockDays = Number.isFinite(catalogEntry.safetyStockDays)
+      ? catalogEntry.safetyStockDays
+      : 3;
 
     // 2e. coverageDays
     const coverageDays = doi - leadTimeDays;
 
-    // 2f. status
+    // 2f. status (no-usage SKUs are neither KRITIS nor OVERSTOCK)
     let status: 'KRITIS' | 'AMAN' | 'OVERSTOCK';
-    if (coverageDays < 0) {
+    if (avgDailyUsage <= 0) {
+      status = 'AMAN';
+    } else if (coverageDays < 0) {
       status = 'KRITIS';
-    } else if (coverageDays > leadTimeDays * 3) {
+    } else if (leadTimeDays > 0 && coverageDays > leadTimeDays * 3) {
       status = 'OVERSTOCK';
     } else {
       status = 'AMAN';
@@ -106,21 +115,25 @@ export function calculateInventoryMetrics(input: CalculatorInput): CalculatorRes
 
     // 2k. Forecast: Weighted Moving Average of last 5 months outbound history.
     // Build monthlyHistory (oldest -> newest) by grouping outbound ledger
-    // transactions per month over the last 12 months.
+    // transactions over the last 12 COMPLETE months (the current partial
+    // month is excluded so its demand is not understated).
     const monthlyHistory: number[] = [];
     const today = new Date();
-    for (let i = 11; i >= 0; i--) {
+    for (let i = 12; i >= 1; i--) {
       const monthStart = new Date(today.getFullYear(), today.getMonth() - i, 1);
       const monthEnd = new Date(today.getFullYear(), today.getMonth() - i + 1, 0, 23, 59, 59, 999);
 
       const monthlyOutboundQty = ledger
-        .filter(
-          (entry) =>
-            entry.skuName.toLowerCase() === skuName.toLowerCase() &&
-            entry.qtyIn < 0 &&
-            new Date(entry.timestamp) >= monthStart &&
-            new Date(entry.timestamp) <= monthEnd
-        )
+        .filter((entry) => {
+          if (entry.skuName.toLowerCase() !== skuName.toLowerCase()) return false;
+          if (entry.entitas !== entitas || entry.qtyIn >= 0) return false;
+          const t = new Date(entry.timestamp).getTime();
+          return (
+            Number.isFinite(t) &&
+            t >= monthStart.getTime() &&
+            t <= monthEnd.getTime()
+          );
+        })
         .reduce((sum, entry) => sum + Math.abs(entry.qtyIn), 0);
       monthlyHistory.push(monthlyOutboundQty);
     }

@@ -43,6 +43,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Entitas wajib dipilih (BBB atau BBT)' }, { status: 400 });
     }
 
+    // Every allocation quantity must be a finite positive number.
+    for (const alloc of allocations) {
+      const q = Number(alloc.qtyAllocated);
+      if (!Number.isFinite(q) || q <= 0) {
+        return NextResponse.json(
+          { error: `Qty alokasi tidak valid untuk SKU "${alloc.skuName}" (harus berupa angka > 0)` },
+          { status: 400 }
+        );
+      }
+    }
+
     // --- Fetch current warehouse & ledger ---
     const [allLedger, allWarehouse] = await Promise.all([
       getLedger(),
@@ -117,9 +128,11 @@ export async function POST(request: Request) {
       });
     }
 
-    // --- FEFO Compliance Check ---
-    // For each allocation, ensure no earlier lot of the same SKU was skipped.
-    // Also check qty does not exceed available in that specific lot.
+    // --- FEFO Compliance Check (working-copy decrement) ---
+    // Apply allocations against remaining lot quantities so legitimate
+    // multi-lot FEFO picks pass and duplicates cannot over-allocate.
+    // skuKey -> latest expiryTime picked (for the post-check below).
+    const pickedExpiryBySku = new Map<string, number>();
     for (const alloc of allocations) {
       const skuKey = String(alloc.skuName || '').toLowerCase();
       const lots = skuLots.get(skuKey) || [];
@@ -145,18 +158,25 @@ export async function POST(request: Request) {
         }, { status: 400 });
       }
 
-      // FEFO violation check: is there ANY earlier lot (lower expiryTime) with qty > 0 that was NOT fully picked?
+      // Apply to the working copy against REMAINING quantity.
+      matchingLot.qty -= allocQty;
+      const prevMax = pickedExpiryBySku.get(skuKey);
+      if (prevMax === undefined || allocExpTime > prevMax) {
+        pickedExpiryBySku.set(skuKey, allocExpTime);
+      }
+    }
+
+    // Post-check: no earlier-expiring lot may remain while a later lot was picked.
+    for (const [skuKey, maxPicked] of pickedExpiryBySku) {
+      const lots = skuLots.get(skuKey) || [];
       for (const lot of lots) {
-        const lotExpTime = expiryTime(lot.expiredDate);
-        if (lotExpTime < allocExpTime && lot.qty > 0) {
-          // There is an earlier-expiring lot with stock still on hand.
+        if (expiryTime(lot.expiredDate) < maxPicked && lot.qty > 0) {
+          const skuDisplay = lots[0]?.skuName || skuKey;
           return NextResponse.json({
-            error: `Pelanggaran FEFO: SKU "${alloc.skuName}" pada rak ${allocRack} (Exp: ${alloc.expiredDate || 'tidak ada'}) tidak dapat diambil sebelum stok yang lebih awal kedaluwarsa di rak ${lot.rackId} (Exp: ${lot.expiredDate || 'tidak ada'}, Sisa: ${lot.qty}) habis diambil.`,
+            error: `Pelanggaran FEFO: SKU "${skuDisplay}" tidak dapat diambil dari lot yang lebih akhir sebelum stok yang lebih awal kedaluwarsa di rak ${lot.rackId} (Exp: ${lot.expiredDate || 'tidak ada'}, Sisa: ${lot.qty}) habis diambil.`,
             violation: {
               type: 'FEFO_SKIPPED_EARLIER',
-              sku: alloc.skuName,
-              attemptedRack: allocRack,
-              attemptedExpiry: alloc.expiredDate,
+              sku: skuDisplay,
               earlierRack: lot.rackId,
               earlierExpiry: lot.expiredDate,
               earlierQty: lot.qty,
@@ -172,14 +192,16 @@ export async function POST(request: Request) {
       now.getFullYear().toString().slice(-2) +
       String(now.getMonth() + 1).padStart(2, '0') +
       String(now.getDate()).padStart(2, '0');
-    const timestamp = Date.now().toString().slice(-6);
+    const timestamp =
+      Date.now().toString().slice(-6) +
+      Math.floor(Math.random() * 10000).toString().padStart(4, '0');
     const pickingListNo = `PL-${dateStr}-${timestamp}`;
 
     // --- 1. Write outbound entries to Ledger (negative qty) ---
     let ledgerEntries = 0;
     for (const alloc of allocations) {
       await appendLedgerEntry({
-        recordId: `REC-OUT-${Date.now()}-${ledgerEntries}`,
+        recordId: `REC-OUT-${Date.now()}-${ledgerEntries}-${Math.floor(Math.random() * 1e6)}`,
         timestamp: new Date().toISOString(),
         skuName: alloc.skuName,
         rackId: alloc.rackId,

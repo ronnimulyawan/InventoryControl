@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { updateStockOpnameSOH, syncStockOpnameWithSystem, getStockOpname, getWarehouse, EntityFilter, seedUnitCost, getCatalog, getInventoryLots } from '@/lib/google-sheets';
+import { auth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,10 +13,11 @@ export async function GET(request: Request) {
 
     switch (action) {
       case 'list': {
-        const [inventoryLots, warehouse, catalog] = await Promise.all([
+        const [inventoryLots, warehouse, catalog, opnameRows] = await Promise.all([
           getInventoryLots(),
           getWarehouse(),
           getCatalog(),
+          getStockOpname(),
         ]);
 
         // Map catalog unit cost by lowercase SKU name
@@ -23,6 +25,10 @@ export async function GET(request: Request) {
         // Map catalog activeFlag by lowercase SKU name (missing = active)
         const activeMap = new Map(
           catalog.map(c => [c.namaBarang.toLowerCase(), c.activeFlag ?? true])
+        );
+        // Stored opname rows (real tanggal/petugas/catatan) by rack+SKU
+        const opnameMap = new Map(
+          opnameRows.map(o => [`${o.rackId}|${o.skuName.toLowerCase()}`, o])
         );
 
         // Filter inventory lots by entity
@@ -33,6 +39,7 @@ export async function GET(request: Request) {
 
         const filteredAndMapped = inventoryLots
           .filter(l => entityRackIds.has(l.nomorRak))
+          .filter(l => l.namaBarang !== '-')
           // Exclude inactive SKUs from the opname work list.
           .filter(l => activeMap.get(l.namaBarang.toLowerCase()) ?? true)
           .map(l => {
@@ -42,8 +49,9 @@ export async function GET(request: Request) {
 
             // Determine tolerance status
             const absVariance = Math.abs(variance);
-            const akurasiPct = l.qtySistem > 0 ? (l.soh / l.qtySistem) * 100 : 100;
-            const accuracyDiff = 100 - akurasiPct;
+            const akurasiPct =
+              l.qtySistem > 0 ? (l.soh / l.qtySistem) * 100 : l.soh === 0 ? 100 : 0;
+            const accuracyDiff = Math.abs(100 - akurasiPct);
             let toleranceStatus: 'Akurat' | 'Toleransi' | 'Selisih';
             if (absVariance === 0) {
               toleranceStatus = 'Akurat';
@@ -52,6 +60,8 @@ export async function GET(request: Request) {
             } else {
               toleranceStatus = 'Selisih';
             }
+
+            const stored = opnameMap.get(`${l.nomorRak}|${l.namaBarang.toLowerCase()}`);
 
             return {
               rackId: l.nomorRak,
@@ -62,9 +72,9 @@ export async function GET(request: Request) {
               selisihRp: selisihRp,
               toleranceStatus: toleranceStatus as 'Akurat' | 'Toleransi' | 'Selisih',
               akurasi: `${l.akurasi.toFixed(2)}%`,
-              tanggalOpname: l.tanggalInbound, // Using inbound date for simplicity, can be updated later
-              petugas: '', // Will be populated from stock_opname table during actual save
-              catatan: '', // Will be populated from stock_opname table during actual save
+              tanggalOpname: stored?.tanggalOpname || l.tanggalInbound,
+              petugas: stored?.petugas || '',
+              catatan: stored?.catatan || '',
               unitCost: unitCost,
             };
           });
@@ -73,11 +83,21 @@ export async function GET(request: Request) {
       }
 
       case 'sync': {
+        const syncSession = await auth();
+        const syncRole = (syncSession?.user as any)?.role as string | undefined;
+        if (syncRole !== 'super-admin' && syncRole !== 'manager') {
+          return NextResponse.json({ error: 'Forbidden: hanya Super Admin/Manager' }, { status: 403 });
+        }
         await syncStockOpnameWithSystem();
         return NextResponse.json({ success: true, message: 'Stock Opname synchronized with system quantities.' });
       }
 
       case 'seed-cost': {
+        const seedSession = await auth();
+        const seedRole = (seedSession?.user as any)?.role as string | undefined;
+        if (seedRole !== 'super-admin' && seedRole !== 'manager') {
+          return NextResponse.json({ error: 'Forbidden: hanya Super Admin/Manager' }, { status: 403 });
+        }
         const result = await seedUnitCost();
         return NextResponse.json({ success: true, message: 'Unit costs seeded successfully.', result });
       }
@@ -130,10 +150,18 @@ export async function POST(request: Request) {
       }
     }
 
+    const qtyFisikSOH = Number(body.qtyFisikSOH);
+    if (!Number.isFinite(qtyFisikSOH) || qtyFisikSOH < 0) {
+      return NextResponse.json(
+        { error: 'Qty Fisik (SOH) harus berupa angka >= 0' },
+        { status: 400 }
+      );
+    }
+
     await updateStockOpnameSOH(
       body.rackId,
       body.skuName,
-      Number(body.qtyFisikSOH),
+      qtyFisikSOH,
       body.petugas || '',
       body.catatan || ''
     );

@@ -795,7 +795,8 @@ export async function updateStockOpnameSOH(
   const variance = qtyFisikSOH - qtySistem;
   
   // Calculate accuracy
-  const akurasiPct = qtySistem > 0 ? (qtyFisikSOH / qtySistem) * 100 : 100;
+  const akurasiPct =
+    qtySistem > 0 ? (qtyFisikSOH / qtySistem) * 100 : qtyFisikSOH === 0 ? 100 : 0;
   
   // Get unit cost from catalog
   const sku = await getSKUByName(skuName);
@@ -806,7 +807,7 @@ export async function updateStockOpnameSOH(
   
   // Determine tolerance status
   const absVariance = Math.abs(variance);
-  const accuracyDiff = 100 - akurasiPct;
+  const accuracyDiff = Math.abs(100 - akurasiPct);
   let toleranceStatus: 'Akurat' | 'Toleransi' | 'Selisih';
   if (absVariance === 0) {
     toleranceStatus = 'Akurat';

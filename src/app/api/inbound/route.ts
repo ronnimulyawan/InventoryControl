@@ -38,6 +38,30 @@ export async function POST(request: Request) {
       inboundData.qtyRack6 || 0,
     ];
     
+    // Reject negative / non-finite rack quantities (a signed sum must not
+    // hide e.g. -5 on one rack offset by +15 on another).
+    const rawRackQtys = [
+      inboundData.qtyRack1,
+      inboundData.qtyRack2,
+      inboundData.qtyRack3,
+      inboundData.qtyRack4,
+      inboundData.qtyRack5,
+      inboundData.qtyRack6,
+    ];
+    if (
+      rawRackQtys.some(
+        (q) =>
+          q !== undefined &&
+          q !== null &&
+          (!Number.isFinite(Number(q)) || Number(q) < 0)
+      )
+    ) {
+      return NextResponse.json(
+        { error: 'Qty rack tidak boleh negatif atau tidak valid' },
+        { status: 400 }
+      );
+    }
+
     const rackSum = rackQtys.reduce((sum, qty) => sum + qty, 0);
     
     if (rackSum !== inboundData.totalQty) {
@@ -97,19 +121,30 @@ export async function POST(request: Request) {
       rackTotals.set(k, (rackTotals.get(k) || 0) + e.qtyIn);
     }
     const rackInfo = new Map(warehouse.map((w) => [w.rackId.toLowerCase(), w]));
+    // Aggregate submitted qty per canonical rack first (the same rack may
+    // appear in several slots) so capacity is checked once per rack.
+    const inboundByRack = new Map<string, { rackId: string; qty: number }>();
     for (const r of racks) {
       if (r.rack && r.qty && r.qty > 0) {
-        const info = rackInfo.get(r.rack.toLowerCase());
-        if (info && info.maxQty !== null && info.maxQty !== undefined) {
-          const current = rackTotals.get(r.rack.toLowerCase()) || 0;
-          if (current + r.qty > info.maxQty) {
-            return NextResponse.json(
-              {
-                error: `Rak ${r.rack} melebihi batas qty (saat ini ${current}, batas ${info.maxQty}, inbound ${r.qty}). Naikkan batas di Pengaturan Rak.`,
-              },
-              { status: 400 }
-            );
-          }
+        const key = r.rack.toLowerCase();
+        const prev = inboundByRack.get(key);
+        inboundByRack.set(key, {
+          rackId: r.rack,
+          qty: (prev?.qty || 0) + r.qty,
+        });
+      }
+    }
+    for (const { rackId, qty } of inboundByRack.values()) {
+      const info = rackInfo.get(rackId.toLowerCase());
+      if (info && info.maxQty !== null && info.maxQty !== undefined) {
+        const current = rackTotals.get(rackId.toLowerCase()) || 0;
+        if (current + qty > info.maxQty) {
+          return NextResponse.json(
+            {
+              error: `Rak ${rackId} melebihi batas qty (saat ini ${current}, batas ${info.maxQty}, inbound ${qty}). Naikkan batas di Pengaturan Rak.`,
+            },
+            { status: 400 }
+          );
         }
       }
     }

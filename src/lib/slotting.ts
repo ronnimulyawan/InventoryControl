@@ -155,19 +155,28 @@ export function computeSlottingRecommendations(
     const volume = classification?.volume ?? 0;
 
     const skuLots = lots.filter((l) => l.namaBarang.toLowerCase() === key);
-    const currentRak = skuLots[0]?.nomorRak || '—';
+    const dominantLot = [...skuLots].sort((a, b) => b.qtySistem - a.qtySistem)[0];
+    const currentRak = dominantLot?.nomorRak || '—';
 
-    // Current stock is the sum of positive lots (fall back to the item's value).
+    // Current stock is the sum of positive lots (fall back to the item's
+    // value only when the SKU has no lots at all).
     const lotStock = skuLots
       .filter((l) => l.qtySistem > 0)
       .reduce((sum, l) => sum + l.qtySistem, 0);
-    const currentStock = lotStock || sku.currentStock || 0;
+    const currentStock = skuLots.length > 0 ? lotStock : sku.currentStock || 0;
 
-    // Latest outbound (any ledger row) for the SKU.
+    // Latest outbound row (qtyIn < 0 only) for the SKU.
     let lastOutbound = '';
+    let lastOutboundTs = -Infinity;
     for (const e of ledger) {
+      if (e.qtyIn >= 0) continue;
       if (e.skuName.toLowerCase() !== key || !e.timestamp) continue;
-      if (!lastOutbound || e.timestamp > lastOutbound) lastOutbound = e.timestamp;
+      const t = new Date(e.timestamp).getTime();
+      if (!Number.isFinite(t)) continue;
+      if (t > lastOutboundTs) {
+        lastOutboundTs = t;
+        lastOutbound = e.timestamp;
+      }
     }
 
     let daysSinceLastOutbound: number | 'N/A';
@@ -197,7 +206,7 @@ export function computeSlottingRecommendations(
   return recommendations.sort((a, b) => {
     return (
       a.priorityScore - b.priorityScore ||
-      a.volume - b.volume ||
+      b.volume - a.volume ||
       a.skuName.localeCompare(b.skuName)
     );
   });

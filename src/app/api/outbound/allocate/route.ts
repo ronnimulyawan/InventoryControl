@@ -72,19 +72,35 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Entitas wajib dipilih (BBB atau BBT)' }, { status: 400 });
     }
 
+    // Validate every line up front: identifiable SKU and positive finite qty.
+    for (const line of lines) {
+      const q = Number(line.qtyOrdered);
+      if (!String(line.skuName || '').trim() && !line.matchedSkuId) {
+        return NextResponse.json({ error: 'Nama SKU wajib diisi pada setiap baris' }, { status: 400 });
+      }
+      if (!Number.isFinite(q) || q <= 0) {
+        return NextResponse.json(
+          { error: `Qty tidak valid untuk SKU "${line.skuName || line.matchedSkuId}" (harus berupa angka > 0)` },
+          { status: 400 }
+        );
+      }
+    }
+
     // Fetch all data
-    const [allLedger, allWarehouse] = await Promise.all([
+    const [allLedger, allWarehouse, catalog] = await Promise.all([
       getLedger(),
       getWarehouse(),
+      getCatalog(),
     ]);
+    const catalogNameById = new Map(catalog.map(c => [c.skuId, c.namaBarang]));
 
     // Filter to the entity's racks
     const entityWarehouse = allWarehouse.filter(w => w.entitas === entitas);
     const entityRackIds = new Set(entityWarehouse.map(w => w.rackId));
 
-    const ledger = allLedger.filter(e =>
-      (e.entitas === entitas) || entityRackIds.has(e.rackId)
-    );
+    // Allocate only from lots physically on this entity's racks (rack
+    // entitas is authoritative; ledger tags alone can leak other racks in).
+    const ledger = allLedger.filter(e => entityRackIds.has(e.rackId));
     const warehouse = entityWarehouse;
 
     // Build active stock lot-by-lot, netting inbound (positive) against
@@ -129,13 +145,14 @@ export async function POST(request: Request) {
     }
 
     // FEFO: sort each SKU's lots by strict expiry ascending (earliest first).
-    // Tie-break by rack id so the pick path is deterministic.
+    // Tie-break by rack id (numeric collation) so the pick path is deterministic.
+    const fefoRackCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
     for (const lots of skuLots.values()) {
       lots.sort((a, b) => {
         const ta = expiryTime(a.expiredDate);
         const tb = expiryTime(b.expiredDate);
         if (ta !== tb) return ta - tb;
-        return a.rackId.localeCompare(b.rackId);
+        return fefoRackCollator.compare(a.rackId, b.rackId);
       });
     }
 
@@ -159,7 +176,11 @@ export async function POST(request: Request) {
 
     // Process each requested line, consuming earliest-expiry lots first.
     for (const line of lines) {
-      const skuKey = String(line.skuName || '').toLowerCase();
+      // Resolve fuzzy PDF names to the canonical catalog name via matchedSkuId.
+      const canonicalName =
+        (line.matchedSkuId && catalogNameById.get(String(line.matchedSkuId))) ||
+        String(line.skuName || '').trim();
+      const skuKey = canonicalName.toLowerCase();
       const availableLots = skuLots.get(skuKey) || [];
       let remaining = Number(line.qtyOrdered) || 0;
       const requested = remaining;
@@ -168,7 +189,7 @@ export async function POST(request: Request) {
       // Record the full FEFO order for this SKU (for review / audit).
       if (availableLots.length > 0) {
         fefoOrder.push({
-          skuName: line.skuName,
+          skuName: canonicalName,
           lots: availableLots.map(l => ({
             rackId: l.rackId,
             expiredDate: l.expiredDate,
@@ -179,8 +200,8 @@ export async function POST(request: Request) {
       }
 
       if (availableLots.length === 0) {
-        console.warn(`No stock for SKU: ${line.skuName}`);
-        shortages.push({ skuName: line.skuName, requested, allocated: 0, short: requested });
+        console.warn(`No stock for SKU: ${canonicalName}`);
+        shortages.push({ skuName: canonicalName, requested, allocated: 0, short: requested });
         continue;
       }
 
@@ -193,7 +214,7 @@ export async function POST(request: Request) {
           const dte = daysToExpiry(lot.expiredDate);
           allocations.push({
             rackId: lot.rackId,
-            skuName: line.skuName,
+            skuName: canonicalName,
             qtyAllocated: take,
             expiredDate: lot.expiredDate,
             expiredLabel: lot.expiredLabel,
@@ -209,9 +230,9 @@ export async function POST(request: Request) {
       }
 
       if (remaining > 0) {
-        console.warn(`Partial allocation for ${line.skuName}: short by ${remaining}`);
+        console.warn(`Partial allocation for ${canonicalName}: short by ${remaining}`);
         shortages.push({
-          skuName: line.skuName,
+          skuName: canonicalName,
           requested,
           allocated: allocatedForLine,
           short: remaining,

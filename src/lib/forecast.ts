@@ -22,18 +22,19 @@ export function calculateForecast(
   const history = Array.isArray(monthlyHistory) ? monthlyHistory : [];
   const windowSize = Math.max(1, Math.min(monthsToUse, 5));
 
-  // Most recent months first, ignoring negative/NaN entries.
-  const recent = history
-    .filter((qty) => typeof qty === 'number' && Number.isFinite(qty) && qty > 0)
-    .slice(-windowSize)
-    .reverse();
+  // Most recent months first. Zero-demand months are real observations and
+  // are KEPT in the window; only the LOW_DATA classification counts
+  // positive months.
+  const window = history
+    .filter((qty) => typeof qty === 'number' && Number.isFinite(qty) && qty >= 0)
+    .slice(-windowSize);
+  const recent = [...window].reverse();
+  const monthsWithData = window.filter((qty) => qty > 0).length;
 
-  const monthsWithData = recent.length;
-
-  // Fallback: fewer than 3 months of data -> simple average.
+  // Fallback: fewer than 3 months with data -> simple average over window.
   if (monthsWithData < 3) {
-    const totalOutbound = recent.reduce((sum, qty) => sum + qty, 0);
-    const avgPerMonth = monthsWithData > 0 ? totalOutbound / monthsWithData : 0;
+    const totalOutbound = window.reduce((sum, qty) => sum + qty, 0);
+    const avgPerMonth = window.length > 0 ? totalOutbound / window.length : 0;
     const forecastPerDay = avgPerMonth / 30;
     return {
       forecast30d: forecastPerDay * 30,
@@ -49,7 +50,7 @@ export function calculateForecast(
   let weightedSum = 0;
   let sumOfWeights = 0;
 
-  for (let i = 0; i < monthsWithData; i++) {
+  for (let i = 0; i < recent.length; i++) {
     weightedSum += recent[i] * weights[i];
     sumOfWeights += weights[i];
   }

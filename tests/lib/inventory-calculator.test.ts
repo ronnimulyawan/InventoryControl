@@ -81,7 +81,7 @@ function daysAgo(days: number): string {
 function generate30DaysLedger(skuName: string, dailyUsage: number, prefix: string): LedgerEntry[] {
   return Array.from({ length: 30 }, (_, i) => ({
     recordId: `${prefix}-${i + 1}`,
-    timestamp: daysAgo(i + 1),
+    timestamp: daysAgo(i),
     skuName,
     rackId: 'R1',
     qtyIn: -dailyUsage,
@@ -121,7 +121,7 @@ describe('inventory-calculator', () => {
       entity: 'ALL',
     };
     const result = calculateInventoryMetrics(input)[0];
-    expect(result.doi).toBe(Infinity);
+    expect(result.doi).toBe(999);
     expect(result.avgDailyUsage).toBe(0);
   });
 
@@ -259,8 +259,10 @@ describe('inventory-calculator', () => {
     const resultWMA = calculateInventoryMetrics(wmaInput)[0];
     expect(resultWMA.forecastMethod).toBe('WMA-5m');
     expect(resultWMA.forecastStatus).toBe('OK');
-    expect(resultWMA.forecastPerDay).toBeCloseTo(153.333 / 30);
-    expect(resultWMA.forecast30d).toBeCloseTo(153.333);
+    // Complete-months window (current partial month excluded):
+    // last 5 = [0,100,120,140,160] -> WMA = (160*5+140*4+120*3+100*2+0)/15 = 128
+    expect(resultWMA.forecastPerDay).toBeCloseTo(128 / 30);
+    expect(resultWMA.forecast30d).toBeCloseTo(128);
 
     // 6b: SIMPLE-AVG with < 3 months data
     const simpleSkuName = 'ForecastSimpleItem';
@@ -291,8 +293,9 @@ describe('inventory-calculator', () => {
     const resultLowData = calculateInventoryMetrics(simpleInput)[0];
     expect(resultLowData.forecastMethod).toBe('SIMPLE-AVG');
     expect(resultLowData.forecastStatus).toBe('LOW_DATA');
-    expect(resultLowData.forecastPerDay).toBeCloseTo(110 / 30);
-    expect(resultLowData.forecast30d).toBeCloseTo(110);
+    // Complete-months window = [0,0,0,0,100] -> simple average 20/month
+    expect(resultLowData.forecastPerDay).toBeCloseTo(20 / 30);
+    expect(resultLowData.forecast30d).toBeCloseTo(20);
   });
 
   // 7. Filtering by entity
