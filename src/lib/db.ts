@@ -593,6 +593,25 @@ export async function setRackMaxQty(
   if (error) throw new Error(`[physical_warehouse] ${error.message}`);
 }
 
+/**
+ * Create a rack if it does not exist yet (used by inventory import to
+ * bootstrap a fresh warehouse from the import file itself).
+ * New racks default to zone RACKING, status Active, unlimited qty.
+ */
+export async function ensureRackExists(
+  rackId: string,
+  entitas: 'BBB' | 'BBT'
+): Promise<WarehouseRack> {
+  const { error } = await supabaseAdmin.from('physical_warehouse').insert({
+    rack_id: rackId,
+    jenis_lokasi: 'RACKING',
+    entitas,
+    status: 'Active',
+  });
+  if (error) throw new Error(`[physical_warehouse] ${error.message}`);
+  return { rackId, jenisLokasi: 'RACKING', entitas, status: 'Active', maxQty: null };
+}
+
 export interface RackDetail {
   rackId: string;
   jenisLokasi: string;

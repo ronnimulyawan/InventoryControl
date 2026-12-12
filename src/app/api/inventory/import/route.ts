@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLedger, getCatalog, getWarehouse, appendLedgerEntry, EntityFilter } from '@/lib/db';
+import { getLedger, getCatalog, getWarehouse, appendLedgerEntry, ensureRackExists, EntityFilter } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
@@ -128,6 +128,7 @@ export async function POST(request: Request) {
 
     let imported = 0;
     let adjusted = 0;
+    let racksCreated = 0;
     const errors: Array<{ row: number; sku: string; reason: string }> = [];
 
     for (let i = 1; i < jsonData.length; i++) {
@@ -137,18 +138,15 @@ export async function POST(request: Request) {
 
       const rowNum = i + 1;
 
-      // Rack is required and must exist (canonicalized from warehouse).
+      // Rack is required. Unknown racks are auto-registered below (once the
+      // SKU entity is known) so a fresh warehouse bootstraps from the file.
       const rackInput = String(row[idxRack] ?? '').trim();
-      const rack = rackInput ? rackByLowerId.get(rackInput.toLowerCase()) : undefined;
-      if (!rack) {
-        errors.push({
-          row: rowNum,
-          sku: skuName,
-          reason: rackInput ? `Rak ${rackInput} tidak ditemukan` : 'Rak wajib diisi',
-        });
+      if (!rackInput) {
+        errors.push({ row: rowNum, sku: skuName, reason: 'Rak wajib diisi' });
         continue;
       }
-      const rackId = rack.rackId;
+      let rack = rackByLowerId.get(rackInput.toLowerCase());
+      let rackId = rack?.rackId ?? rackInput;
 
       // Strict physical qty: blank/text/negative are errors, never zero.
       const qtyStr = String(row[idxQty] ?? '').trim();
@@ -176,7 +174,21 @@ export async function POST(request: Request) {
       }
 
       const entitas: 'BBB' | 'BBT' = cat.entitas === 'BBT' ? 'BBT' : 'BBB';
-      if (rack.entitas !== entitas) {
+      if (!rack) {
+        try {
+          rack = await ensureRackExists(rackInput, entitas);
+          rackByLowerId.set(rackInput.toLowerCase(), rack);
+          rackId = rack.rackId;
+          racksCreated += 1;
+        } catch (err) {
+          errors.push({
+            row: rowNum,
+            sku: skuName,
+            reason: `Gagal membuat rak baru ${rackInput}: ${err instanceof Error ? err.message : String(err)}`,
+          });
+          continue;
+        }
+      } else if (rack.entitas !== entitas) {
         errors.push({
           row: rowNum,
           sku: skuName,
@@ -228,6 +240,7 @@ export async function POST(request: Request) {
         newValues: {
           imported,
           adjusted,
+          racksCreated,
           errors: errors.length,
           entity,
         },
@@ -240,6 +253,7 @@ export async function POST(request: Request) {
       success: true,
       imported,
       adjusted,
+      racksCreated,
       errors,
     });
   } catch (error) {

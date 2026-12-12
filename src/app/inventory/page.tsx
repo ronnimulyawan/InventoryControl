@@ -80,6 +80,7 @@ function InventoryContent() {
   const [importResult, setImportResult] = useState<{
     imported: number;
     adjusted: number;
+    racksCreated?: number;
     errors: Array<{ row: number; sku: string; reason: string }>;
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -449,6 +450,9 @@ function InventoryContent() {
                 <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm rounded-lg">
                   Import selesai: {importResult.imported} baris diproses,{' '}
                   {importResult.adjusted} penyesuaian dibuat.
+                  {importResult.racksCreated
+                    ? ` ${importResult.racksCreated} rak baru dibuat otomatis.`
+                    : ''}
                 </div>
                 {importResult.errors.length > 0 && (
                   <div className="max-h-40 overflow-y-auto space-y-1 text-sm text-destructive">
