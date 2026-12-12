@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/common/AuthProvider";
@@ -17,7 +17,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Inventory Control",
   description: "Dashboard Inbound & Inventory",
-  icons: { icon: '/logo-bangor.svg' },
+  manifest: '/manifest.webmanifest',
+  icons: { icon: '/logo-bangor.svg', apple: '/apple-touch-icon.png' },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#221631',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
