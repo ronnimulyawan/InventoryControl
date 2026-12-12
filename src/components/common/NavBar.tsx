@@ -220,9 +220,11 @@ export function NavBar() {
             <Menu className="h-6 w-6" />
           </button>
           <Link href="/" className="flex items-center gap-2 font-bold text-sidebar-foreground">
-            <div className="p-1.5 bg-primary text-primary-foreground rounded-lg">
-              <Package className="h-5 w-5" />
-            </div>
+            <img
+              src="/logo-bangor.svg"
+              alt="Bangor Burger"
+              className="h-8 w-8 rounded-lg flex-shrink-0"
+            />
             <span className="text-base tracking-tight">Inventory Control</span>
           </Link>
         </div>
@@ -269,9 +271,11 @@ export function NavBar() {
               collapsed && 'lg:justify-center lg:w-full'
             )}
           >
-            <div className="p-2 bg-primary text-primary-foreground rounded-xl flex-shrink-0 shadow-sm">
-              <Package className="h-5 w-5" />
-            </div>
+            <img
+              src="/logo-bangor.svg"
+              alt="Bangor Burger"
+              className="h-9 w-9 rounded-xl flex-shrink-0 shadow-sm"
+            />
             {!collapsed && (
               <div className="flex flex-col truncate">
                 <span className="text-base font-bold leading-none tracking-tight">Inventory</span>

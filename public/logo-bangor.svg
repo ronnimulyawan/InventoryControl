@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Bangor Burger">
+  <rect width="100" height="100" rx="22" fill="#0B0B0B"/>
+  <!-- flag -->
+  <rect x="63" y="12" width="3" height="20" fill="#C6E300"/>
+  <path d="M63 12 L77 15.5 L63 20 Z" fill="#C6E300"/>
+  <!-- top bun -->
+  <path d="M16 47 C16 29 30 19 50 19 C70 19 84 29 84 47 Z" fill="#C6E300"/>
+  <!-- sesame seeds -->
+  <g fill="#141A00">
+    <ellipse cx="36" cy="32" rx="2.2" ry="1.4" transform="rotate(-20 36 32)"/>
+    <ellipse cx="50" cy="28" rx="2.2" ry="1.4" transform="rotate(10 50 28)"/>
+    <ellipse cx="63" cy="33" rx="2.2" ry="1.4" transform="rotate(25 63 33)"/>
+    <ellipse cx="43" cy="38" rx="2.2" ry="1.4" transform="rotate(30 43 38)"/>
+    <ellipse cx="58" cy="40" rx="2.2" ry="1.4" transform="rotate(-15 58 40)"/>
+  </g>
+  <!-- lettuce wave -->
+  <path d="M14 47 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 v7 h-72 Z" fill="#C6E300"/>
+  <!-- patty with drips -->
+  <rect x="16" y="56" width="68" height="8" rx="3" fill="#C6E300"/>
+  <rect x="29" y="61" width="5" height="9" rx="2.5" fill="#C6E300"/>
+  <rect x="47" y="61" width="5" height="11" rx="2.5" fill="#C6E300"/>
+  <rect x="65" y="61" width="5" height="8" rx="2.5" fill="#C6E300"/>
+  <!-- bottom bun -->
+  <rect x="16" y="72" width="68" height="12" rx="6" fill="#C6E300"/>
+  <text x="50" y="81" font-family="Arial, Helvetica, sans-serif" font-size="7.5" font-weight="bold" letter-spacing="1" fill="#0B0B0B" text-anchor="middle">BURGER</text>
+</svg>

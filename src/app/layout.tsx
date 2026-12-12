@@ -17,6 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Inventory Control",
   description: "Dashboard Inbound & Stok Gudang",
+  icons: { icon: '/logo-bangor.svg' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
