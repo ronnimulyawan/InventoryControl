@@ -1,6 +1,7 @@
 import { supabaseAdmin } from './supabase';
 import { calculateInventoryMetrics, CalculatorResult } from './inventory-calculator';
 import { filterActiveSkus } from './warehouse-optimization';
+import { jakartaDateKey, isOpnameForDate, normalizeOpnameDate } from './opname-daily';
 
 // ============================================================================
 // SUPABASE DATA LAYER
@@ -907,6 +908,7 @@ export interface StockOpnameEntry {
   tanggalOpname: string;
   petugas: string;
   catatan: string;
+  entitas?: string;
 }
 
 export async function getStockOpname(): Promise<StockOpnameEntry[]> {
@@ -923,7 +925,64 @@ export async function getStockOpname(): Promise<StockOpnameEntry[]> {
     tanggalOpname: toDateOnly(r.tanggal_opname),
     petugas: _str(r.petugas),
     catatan: _str(r.catatan),
+    entitas: _str(r.entitas).toUpperCase() || undefined,
   }));
+}
+
+/**
+ * Riwayat opname per tanggal (untuk pencarian & unduhan).
+ *
+ * Sumber utama: tabel arsip `stock_opname_history` (satu baris per
+ * rak+SKU+entitas+tanggal; dibuat oleh migrasi
+ * 20261213000000_stock_opname_history.sql). Bila tabel arsip belum ada,
+ * turun ke tabel utama `stock_opname` yang difilter tanggalnya — hanya
+ * baris terakhir per rak+SKU yang tersedia dalam mode cadangan ini.
+ */
+export async function getStockOpnameHistory(
+  from: string,
+  to: string,
+  entity?: EntityFilter
+): Promise<StockOpnameEntry[]> {
+  const mapRow = (r: any): StockOpnameEntry => ({
+    rackId: _str(r.rack_id),
+    skuName: _str(r.sku_name),
+    qtySistem: _num(r.qty_sistem),
+    qtyFisikSOH: _num(r.qty_fisik_soh),
+    variance: _num(r.variance),
+    selisihRp: _num(r.selisih_rp),
+    toleranceStatus: (_str(r.tolerance_status) || 'Akurat') as 'Akurat' | 'Toleransi' | 'Selisih',
+    akurasi: `${_num(r.akurasi_pct).toFixed(2)}%`,
+    tanggalOpname: toDateOnly(r.tanggal_opname),
+    petugas: _str(r.petugas),
+    catatan: _str(r.catatan),
+    entitas: _str(r.entitas).toUpperCase() || undefined,
+  });
+
+  try {
+    let q = supabaseAdmin
+      .from('stock_opname_history')
+      .select('*')
+      .gte('tanggal_opname', from)
+      .lte('tanggal_opname', to)
+      .order('tanggal_opname', { ascending: false })
+      .order('rack_id', { ascending: true });
+    if (entity && entity !== 'ALL') q = q.eq('entitas', entity);
+    const { data, error } = await q.limit(5000);
+    if (!error && data) return data.map(mapRow);
+    if (error) {
+      console.warn('[stock_opname_history] belum tersedia, memakai tabel utama:', error.message);
+    }
+  } catch (e) {
+    console.warn('[stock_opname_history] gagal dibaca, memakai tabel utama:', e);
+  }
+
+  const rows = await getStockOpname();
+  return rows.filter((r) => {
+    const k = normalizeOpnameDate(r.tanggalOpname);
+    if (!k || k < from || k > to) return false;
+    if (entity && entity !== 'ALL' && r.entitas !== entity) return false;
+    return true;
+  });
 }
 
 export async function updateStockOpnameSOH(
@@ -984,6 +1043,10 @@ export async function updateStockOpnameSOH(
     toleranceStatus = 'Selisih';
   }
 
+  // Stempel tanggal memakai hari kalender Asia/Jakarta (bukan UTC) agar
+  // reset harian berganti tepat tengah malam waktu gudang.
+  const todayKey = jakartaDateKey(new Date());
+
   const { error } = await supabaseAdmin.from('stock_opname').upsert(
     {
       rack_id: rackId,
@@ -994,7 +1057,7 @@ export async function updateStockOpnameSOH(
       selisih_rp: selisihRp,
       tolerance_status: toleranceStatus,
       akurasi_pct: Math.round(akurasiPct * 100) / 100,
-      tanggal_opname: new Date().toISOString().slice(0, 10),
+      tanggal_opname: todayKey,
       petugas,
       catatan,
       entitas,
@@ -1002,6 +1065,34 @@ export async function updateStockOpnameSOH(
     { onConflict: 'rack_id,sku_name,entitas' }
   );
   if (error) throw new Error(`[stock_opname] ${error.message}`);
+
+  // Arsipkan ke riwayat per tanggal (best-effort): satu baris per
+  // rak+SKU+entitas+tanggal. Bila tabel arsip belum dibuat (migrasi belum
+  // dijalankan), kegagalan diabaikan — penyimpanan utama tidak ikut gagal.
+  try {
+    const { error: histError } = await supabaseAdmin.from('stock_opname_history').upsert(
+      {
+        rack_id: rackId,
+        sku_name: skuName,
+        qty_sistem: qtySistem,
+        qty_fisik_soh: qtyFisikSOH,
+        variance,
+        selisih_rp: selisihRp,
+        tolerance_status: toleranceStatus,
+        akurasi_pct: Math.round(akurasiPct * 100) / 100,
+        tanggal_opname: todayKey,
+        petugas,
+        catatan,
+        entitas,
+      },
+      { onConflict: 'rack_id,sku_name,entitas,tanggal_opname' }
+    );
+    if (histError) {
+      console.warn('[stock_opname_history] arsip dilewati:', histError.message);
+    }
+  } catch (e) {
+    console.warn('[stock_opname_history] arsip dilewati:', e);
+  }
 }
 
 export async function syncStockOpnameWithSystem(): Promise<void> {
@@ -1024,6 +1115,9 @@ export async function syncStockOpnameWithSystem(): Promise<void> {
   }
 
   for (const o of opname) {
+    // Reset harian: hitungan dari hari sebelumnya tidak disinkronkan —
+    // SOH-nya dianggap 0 sampai diinput ulang pada hari berjalan.
+    if (!isOpnameForDate(o.tanggalOpname)) continue;
     const key = `${o.rackId}|${o.skuName.trim().toLowerCase()}`;
     const newSistem = systemMap.get(key) || 0;
     if (newSistem === o.qtySistem) continue;
@@ -1097,14 +1191,7 @@ function formatDateShort(iso: string): string {
 
 /** Calendar date (YYYY-MM-DD) in Asia/Jakarta for a Date or timestamp string. */
 function jakartaDateStr(input: Date | string = new Date()): string {
-  const d = input instanceof Date ? input : new Date(input);
-  if (isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
+  return jakartaDateKey(input);
 }
 
 /** Parse a YYYY-MM-DD date string to UTC-midnight epoch ms (NaN if invalid). */
@@ -1149,6 +1236,10 @@ export async function getInventoryLots(): Promise<InventoryLot[]> {
 
   const opnameMap = new Map<string, StockOpnameEntry>();
   for (const o of opname) {
+    // Reset harian: hanya hitungan fisik hari ini (Asia/Jakarta) yang
+    // berlaku; hitungan hari sebelumnya diperlakukan sebagai SOH 0
+    // (belum dihitung) dan tetap tersimpan sebagai riwayat per tanggal.
+    if (!isOpnameForDate(o.tanggalOpname)) continue;
     opnameMap.set(`${o.rackId}|${o.skuName.trim().toLowerCase()}`, o);
   }
 

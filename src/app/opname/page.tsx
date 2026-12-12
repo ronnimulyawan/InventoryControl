@@ -6,11 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Save, RefreshCw, CheckCircle2, Globe, AlertTriangle, Target, TrendingUp, Search } from 'lucide-react';
+import { Loader2, Save, RefreshCw, CheckCircle2, Globe, AlertTriangle, Target, TrendingUp, Search, Download } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { useSession } from 'next-auth/react';
+import * as XLSX from 'xlsx';
 
 type ToleranceStatus = 'Akurat' | 'Toleransi' | 'Selisih';
 
@@ -29,6 +30,21 @@ interface OpnameRow {
   unitCost: number;
 }
 
+interface HistoryRow {
+  rackId: string;
+  skuName: string;
+  entitas?: string;
+  qtySistem: number;
+  qtyFisikSOH: number;
+  variance: number;
+  selisihRp: number;
+  toleranceStatus: ToleranceStatus;
+  akurasi: string;
+  tanggalOpname: string;
+  petugas: string;
+  catatan: string;
+}
+
 function formatRupiah(value: number): string {
   const abs = Math.abs(value);
   const formatted = new Intl.NumberFormat('id-ID', {
@@ -37,6 +53,15 @@ function formatRupiah(value: number): string {
     maximumFractionDigits: 0,
   }).format(abs);
   return value < 0 ? `-${formatted}` : formatted;
+}
+
+function todayJakarta(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 const STATUS_BADGE: Record<ToleranceStatus, string> = {
@@ -57,6 +82,10 @@ function StockOpnamePageContent() {
   const [message, setMessage] = useState<string | null>(null);
   const [tab, setTab] = useState<'priority' | 'all'>('priority');
   const [search, setSearch] = useState('');
+  const [histFrom, setHistFrom] = useState(() => todayJakarta());
+  const [histTo, setHistTo] = useState(() => todayJakarta());
+  const [histRows, setHistRows] = useState<HistoryRow[]>([]);
+  const [histLoading, setHistLoading] = useState(false);
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
@@ -94,6 +123,47 @@ function StockOpnamePageContent() {
   }
 
   useEffect(() => { loadData(); }, [entity]);
+
+  async function loadHistory() {
+    setHistLoading(true);
+    try {
+      const res = await fetch(
+        `/api/stock-opname?action=history&from=${histFrom}&to=${histTo}&ent=${entity}`
+      );
+      setHistRows(res.ok ? await res.json() : []);
+    } catch (e) {
+      console.error('Failed to load opname history', e);
+      setHistRows([]);
+    } finally {
+      setHistLoading(false);
+    }
+  }
+
+  useEffect(() => { loadHistory(); }, [entity]);
+
+  function handleExportHistory() {
+    if (histRows.length === 0) return;
+    const exportData = histRows.map((r, i) => ({
+      No: i + 1,
+      Tanggal: r.tanggalOpname,
+      Rak: r.rackId,
+      'Nama Barang': r.skuName,
+      Entitas: r.entitas || '',
+      'Stok Sistem': r.qtySistem,
+      'Stok Fisik (SOH)': r.qtyFisikSOH,
+      Variance: r.variance,
+      'Selisih (Rp)': r.selisihRp,
+      Akurasi: r.akurasi,
+      Status: r.toleranceStatus,
+      Petugas: r.petugas,
+      Catatan: r.catatan,
+    }));
+    const ws = XLSX.utils.json_to_sheet(exportData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Opname');
+    const suffix = histFrom === histTo ? histFrom : `${histFrom}_sd_${histTo}`;
+    XLSX.writeFile(wb, `StockOpname-${suffix}.xlsx`);
+  }
 
   async function handleSave(rackId: string, skuName: string, soh: number) {
     setSaving({ ...saving, [`${rackId}-${skuName}`]: true });
@@ -193,6 +263,7 @@ function StockOpnamePageContent() {
           <h1 className="text-2xl font-bold tracking-tight">Stock Opname (Cycle Count)</h1>
           <p className="text-sm text-muted-foreground">
             Input stok fisik (SOH) per rack/pallet. Prioritas dihitung otomatis dari nilai selisih Rupiah, unit cost, dan status.
+            Stok Fisik (SOH) ter-reset otomatis setiap hari baru (00:00 Asia/Jakarta) — yang dihitung hanya input hari ini. Riwayat tiap tanggal dapat dicari dan diunduh pada kartu Riwayat di bawah.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -365,6 +436,100 @@ function StockOpnamePageContent() {
                           <Save className="h-4 w-4 inline text-muted-foreground hover:text-foreground" />
                         )}
                       </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Riwayat per tanggal: cari & unduh */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <CardTitle>Riwayat Stock Opname per Tanggal</CardTitle>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Input
+                type="date"
+                value={histFrom}
+                onChange={(e) => setHistFrom(e.target.value)}
+                className="w-40"
+                aria-label="Dari tanggal"
+              />
+              <span className="text-sm text-muted-foreground">s.d.</span>
+              <Input
+                type="date"
+                value={histTo}
+                onChange={(e) => setHistTo(e.target.value)}
+                className="w-40"
+                aria-label="Sampai tanggal"
+              />
+              <Button variant="outline" size="sm" onClick={loadHistory} disabled={histLoading}>
+                {histLoading ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Search className="mr-2 h-4 w-4" />
+                )}
+                Cari
+              </Button>
+              <Button size="sm" onClick={handleExportHistory} disabled={histRows.length === 0}>
+                <Download className="mr-2 h-4 w-4" /> Download Excel
+              </Button>
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Hitungan fisik tersimpan per tanggal dan tetap bisa dicari/diunduh meskipun SOH hari
+            berjalan sudah ter-reset. Menampilkan {histRows.length} baris.
+          </p>
+        </CardHeader>
+        <CardContent>
+          {histLoading ? (
+            <div className="flex flex-col items-center justify-center py-10 gap-2">
+              <Loader2 className="animate-spin h-6 w-6 text-primary" />
+              <p className="text-sm text-muted-foreground">Memuat riwayat...</p>
+            </div>
+          ) : histRows.length === 0 ? (
+            <div className="text-center py-10 text-sm text-muted-foreground">
+              Tidak ada riwayat opname pada rentang tanggal ini.
+            </div>
+          ) : (
+            <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Tanggal</TableHead>
+                    <TableHead>Rak</TableHead>
+                    <TableHead>Nama Barang</TableHead>
+                    <TableHead>Entitas</TableHead>
+                    <TableHead className="text-right">Stok Sistem</TableHead>
+                    <TableHead className="text-right">Stok Fisik (SOH)</TableHead>
+                    <TableHead className="text-right">Variance</TableHead>
+                    <TableHead className="text-right">Selisih Rp</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Petugas</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {histRows.map((row, i) => (
+                    <TableRow key={`${row.tanggalOpname}-${row.rackId}-${row.skuName}-${i}`}>
+                      <TableCell className="whitespace-nowrap">{row.tanggalOpname}</TableCell>
+                      <TableCell className="font-medium">{row.rackId}</TableCell>
+                      <TableCell>{row.skuName}</TableCell>
+                      <TableCell>{row.entitas || '-'}</TableCell>
+                      <TableCell className="text-right">{row.qtySistem.toLocaleString()}</TableCell>
+                      <TableCell className="text-right">{row.qtyFisikSOH.toLocaleString()}</TableCell>
+                      <TableCell className={`text-right font-semibold ${row.variance !== 0 ? 'text-destructive' : 'text-emerald-600'}`}>
+                        {row.variance > 0 ? `+${row.variance.toLocaleString()}` : row.variance.toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-right">{formatRupiah(row.selisihRp || 0)}</TableCell>
+                      <TableCell>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${STATUS_BADGE[row.toleranceStatus] || STATUS_BADGE.Akurat}`}>
+                          {row.toleranceStatus}
+                        </span>
+                      </TableCell>
+                      <TableCell>{row.petugas || '-'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

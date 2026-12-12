@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { updateStockOpnameSOH, syncStockOpnameWithSystem, getStockOpname, getWarehouse, EntityFilter, seedUnitCost, getCatalog, getInventoryLots } from '@/lib/google-sheets';
+import { updateStockOpnameSOH, syncStockOpnameWithSystem, getStockOpname, getStockOpnameHistory, getWarehouse, EntityFilter, seedUnitCost, getCatalog, getInventoryLots } from '@/lib/google-sheets';
+import { jakartaDateKey, normalizeOpnameDate } from '@/lib/opname-daily';
 import { auth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,12 @@ export async function GET(request: Request) {
             }
 
             const stored = opnameMap.get(`${l.nomorRak}|${l.namaBarang.toLowerCase()}`);
+            // Reset harian: petugas/catatan/tanggal hanya dari hitungan hari
+            // ini (Asia/Jakarta); sisanya dianggap belum dihitung hari ini.
+            const storedToday =
+              stored && normalizeOpnameDate(stored.tanggalOpname) === jakartaDateKey()
+                ? stored
+                : undefined;
 
             return {
               rackId: l.nomorRak,
@@ -72,9 +79,9 @@ export async function GET(request: Request) {
               selisihRp: selisihRp,
               toleranceStatus: toleranceStatus as 'Akurat' | 'Toleransi' | 'Selisih',
               akurasi: `${l.akurasi.toFixed(2)}%`,
-              tanggalOpname: stored?.tanggalOpname || l.tanggalInbound,
-              petugas: stored?.petugas || '',
-              catatan: stored?.catatan || '',
+              tanggalOpname: storedToday?.tanggalOpname || '',
+              petugas: storedToday?.petugas || '',
+              catatan: storedToday?.catatan || '',
               unitCost: unitCost,
             };
           });
@@ -100,6 +107,19 @@ export async function GET(request: Request) {
         }
         const result = await seedUnitCost();
         return NextResponse.json({ success: true, message: 'Unit costs seeded successfully.', result });
+      }
+
+      case 'history': {
+        // Riwayat opname per rentang tanggal (untuk pencarian & unduhan).
+        const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+        const today = jakartaDateKey();
+        const fromRaw = searchParams.get('from') || '';
+        const toRaw = searchParams.get('to') || '';
+        const from = dateRe.test(fromRaw) ? fromRaw : today;
+        const to = dateRe.test(toRaw) ? toRaw : today;
+        const [lo, hi] = from <= to ? [from, to] : [to, from];
+        const rows = await getStockOpnameHistory(lo, hi, entity);
+        return NextResponse.json(rows);
       }
 
       default:
