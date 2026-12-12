@@ -122,7 +122,7 @@ export async function POST(request: Request) {
     // Qty sistem saat ini per (sku|rack|expiry), rack case-insensitive.
     const sysQty = new Map<string, number>();
     for (const e of ledger) {
-      const key = `${e.skuName.trim().toLowerCase()}|${e.rackId.toLowerCase()}|${e.expiredDate || ''}`;
+      const key = `${e.skuName.trim().toLowerCase()}|${e.entitas}|${e.rackId.toLowerCase()}|${e.expiredDate || ''}`;
       sysQty.set(key, (sysQty.get(key) || 0) + e.qtyIn);
     }
 
@@ -201,7 +201,7 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const key = `${skuName.trim().toLowerCase()}|${rackId.toLowerCase()}|${expiredDate}`;
+      const key = `${skuName.trim().toLowerCase()}|${entitas}|${rackId.toLowerCase()}|${expiredDate}`;
       const current = sysQty.get(key) || 0;
       const diff = qtyFisik - current;
 
