@@ -60,7 +60,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Protect Inbound page (Only Super Admin and Manager). Scan pages are public (handled above).
-  if (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/scan')) {
+  if (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/scan') && !pathname.startsWith('/inbound/staging')) {
     if (role !== 'super-admin' && role !== 'manager') {
       return NextResponse.redirect(new URL('/', request.url));
     }

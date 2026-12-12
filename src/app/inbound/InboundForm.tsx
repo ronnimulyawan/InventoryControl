@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -14,56 +13,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Loader2, Plus, Trash2, ArrowLeft, Check, AlertCircle } from 'lucide-react';
+import { Loader2, ArrowLeft, Check, AlertCircle, PackageOpen, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 
-interface RackOption {
-  rack: string;
-  qtySistem: number;
-  entitas?: string;
-}
-
-interface RackAllocation {
-  rack: string;
-  qty: number;
-}
-
 export default function InboundForm() {
   const { entity, badge } = useEntity();
 
-  // Form State
-  const [barcode, setBarcode] = useState('');
-  const [skuList, setSkuList] = useState<Array<{skuId: string, namaBarang: string, entitas: string}>>([]);
+  const [skuList, setSkuList] = useState<Array<{ skuId: string; namaBarang: string; entitas: string }>>([]);
   const [selectedSku, setSelectedSku] = useState('');
-  const [palletCode, setPalletCode] = useState('');
   const [nomorSJ, setNomorSJ] = useState('');
+  const [qty, setQty] = useState('');
   const [tanggalInbound, setTanggalInbound] = useState('');
-  const [tanggalExpired, setTanggalExpired] = useState('');
   const [remarks, setRemarks] = useState('');
 
-  // Total quantity calculation & Rack allocations
-  const [rackOptions, setRackOptions] = useState<RackOption[]>([]);
-  const [allocations, setAllocations] = useState<RackAllocation[]>([
-    { rack: '', qty: 0 },
-  ]);
-
-  // Loading / Feedback states
   const [loadingSkus, setLoadingSkus] = useState(true);
-  const [loadingRacks, setLoadingRacks] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Load SKU List on mount
+  // Load SKU list for the active entity
   useEffect(() => {
-    // Set default tanggal inbound to today
     setTanggalInbound(new Date().toISOString().split('T')[0]);
-
     async function loadSkus() {
+      setLoadingSkus(true);
       try {
         const ent = entity === 'ALL' ? '' : entity;
         const res = await fetch(`/api/sku?action=names${ent ? `&ent=${ent}` : ''}`);
@@ -73,6 +48,9 @@ export default function InboundForm() {
           if (Array.isArray(data) && data.length > 0) {
             setSelectedSku(data[0].namaBarang || data[0]);
           }
+        } else {
+          setSkuList([]);
+          setSelectedSku('');
         }
       } catch (err) {
         console.error('Failed to load SKUs:', err);
@@ -83,131 +61,54 @@ export default function InboundForm() {
     loadSkus();
   }, [entity]);
 
-  // When SKU changes, load available racks & current stock
-  useEffect(() => {
-    if (!selectedSku) {
-      setRackOptions([]);
-      return;
-    }
-
-    async function loadRacks() {
-      setLoadingRacks(true);
-      try {
-        const ent = entity === 'ALL' ? '' : entity;
-        const res = await fetch(`/api/sku?action=rack-details&skuName=${encodeURIComponent(selectedSku)}${ent ? `&ent=${ent}` : ''}`);
-        if (res.ok) {
-          const data = await res.json();
-          setRackOptions(data);
-        }
-      } catch (err) {
-        console.error('Failed to load racks:', err);
-      } finally {
-        setLoadingRacks(false);
-      }
-    }
-
-    loadRacks();
-  }, [selectedSku, entity]);
-
-  // Add allocation row (max 6)
-  const addAllocationRow = () => {
-    if (allocations.length < 6) {
-      setAllocations([...allocations, { rack: '', qty: 0 }]);
-    }
-  };
-
-  // Remove allocation row
-  const removeAllocationRow = (index: number) => {
-    if (allocations.length > 1) {
-      setAllocations(allocations.filter((_, i) => i !== index));
-    }
-  };
-
-  // Update allocation rack
-  const updateAllocationRack = (index: number, rack: string) => {
-    const updated = [...allocations];
-    updated[index].rack = rack;
-    setAllocations(updated);
-  };
-
-  // Update allocation qty
-  const updateAllocationQty = (index: number, qtyStr: string) => {
-    const qty = parseInt(qtyStr, 10) || 0;
-    const updated = [...allocations];
-    updated[index].qty = Math.max(0, qty);
-    setAllocations(updated);
-  };
-
-  // Calculate total qty
-  const totalQty = allocations.reduce((sum, item) => sum + item.qty, 0);
-
-  // Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
+    if (!nomorSJ.trim()) {
+      setErrorMessage('Nomor Surat Jalan (SJ) wajib diisi.');
+      return;
+    }
     if (!selectedSku) {
       setErrorMessage('Pilih Nama Barang terlebih dahulu.');
       return;
     }
-
-    if (totalQty <= 0) {
-      setErrorMessage('Total Qty Inbound harus lebih besar dari 0.');
+    const qtyNum = Number(qty);
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      setErrorMessage('Kuantitas harus berupa angka lebih dari 0.');
       return;
     }
-
-    for (const alloc of allocations) {
-      if (alloc.qty > 0 && !alloc.rack) {
-        setErrorMessage('Pastikan setiap baris dengan jumlah qty memiliki pilihan Rak.');
-        return;
-      }
-    }
-
     if (entity === 'ALL') {
-      setErrorMessage('Pilih entitas spesifik (BBB atau BBT) sebelum submit inbound.');
+      setErrorMessage('Pilih entitas spesifik (BBB atau BBT) di sidebar sebelum mencatat penerimaan.');
       return;
     }
 
     setSubmitting(true);
-
-    const payload: any = {
-      entitas: entity,
-      barcode: barcode || palletCode,
-      namaBarang: selectedSku,
-      totalQty,
-      tanggalInbound,
-      tanggalKadaluarsa: tanggalExpired,
-      nomorSJ,
-      remarks: remarks + (palletCode ? ` [Pallet: ${palletCode}]` : ''),
-    };
-
-    allocations.forEach((alloc, idx) => {
-      payload[`rack${idx + 1}`] = alloc.rack;
-      payload[`qtyRack${idx + 1}`] = alloc.qty;
-    });
-
     try {
-      const res = await fetch('/api/inbound', {
+      const res = await fetch('/api/inbound/stage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          entitas: entity,
+          namaBarang: selectedSku,
+          totalQty: qtyNum,
+          nomorSJ: nomorSJ.trim(),
+          tanggalInbound,
+          remarks: remarks.trim(),
+        }),
       });
-
-      const result = await res.json();
+      const result = await res.json().catch(() => ({}));
       if (redirectToLoginIfUnauthorized(res)) return;
       if (!res.ok) {
-        throw new Error(result.error || 'Gagal menyimpan transaksi inbound.');
+        throw new Error(result.error || 'Gagal mencatat penerimaan inbound.');
       }
-
-      setSuccessMessage('Data inbound berhasil disimpan ke Google Sheets!');
-      // Reset form
-      setSelectedSku('');
-      setPalletCode('');
+      setSuccessMessage(
+        result.message || `Diterima di ${result.stageRackId} (${result.entitas}): ${result.qty} unit ${result.skuName}.`
+      );
       setNomorSJ('');
-      setTanggalExpired('');
+      setQty('');
       setRemarks('');
-      setAllocations([{ rack: '', qty: 0 }]);
     } catch (err: any) {
       setErrorMessage(err.message || 'Terjadi kesalahan sistem.');
     } finally {
@@ -217,6 +118,12 @@ export default function InboundForm() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
   const entityBadgeColor = ENTITY_COLORS[entity as 'BBB' | 'BBT' | 'ALL'] || ENTITY_COLORS.ALL;
+  const stageHint =
+    entity === 'BBB'
+      ? 'Barang BBB akan otomatis masuk ke Stage-12.'
+      : entity === 'BBT'
+        ? 'Barang BBT akan otomatis masuk ke Stage-11.'
+        : 'Pilih entitas BBB atau BBT di sidebar — barang akan masuk ke Stage sesuai entitasnya (BBB → Stage-12, BBT → Stage-11).';
 
   return (
     <div className="min-h-screen bg-background">
@@ -228,12 +135,19 @@ export default function InboundForm() {
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Form Inbound</h1>
-            <p className="text-muted-foreground text-sm">Penerimaan & Alokasi Rak Barang Masuk</p>
+            <h1 className="text-2xl font-bold tracking-tight">Penerimaan Inbound (ke Stage)</h1>
+            <p className="text-muted-foreground text-sm">
+              Admin mencatat Surat Jalan, barang, dan kuantitas — barang masuk ke area Stage sesuai entitas
+            </p>
           </div>
           <span className={`ml-auto inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${entityBadgeColor.badge}`}>
             Inbound — {entityLabel}
           </span>
+        </div>
+
+        <div className="mb-4 p-3 rounded-md bg-primary/10 border border-primary/20 flex items-center gap-2 text-sm">
+          <Info className="h-4 w-4 flex-shrink-0 text-primary" />
+          <span>{stageHint} Pemindahan ke rak tujuan dan pengisian tanggal kedaluwarsa dilakukan Operator di halaman Staging Inbound.</span>
         </div>
 
         {errorMessage && (
@@ -253,70 +167,24 @@ export default function InboundForm() {
         <form onSubmit={handleSubmit}>
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Informasi Barang</CardTitle>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <PackageOpen className="h-5 w-5" /> Data Penerimaan
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="pallet">Kode Pallet / Meja</Label>
-                  <Input
-                    id="pallet"
-                    placeholder="Contoh: PLT-01"
-                    value={palletCode}
-                    onChange={(e) => setPalletCode(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="barcode">Barcode (Opsional)</Label>
-                  <Input
-                    id="barcode"
-                    placeholder="Scan atau ketik barcode"
-                    value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="sku">Nama Barang (SKU) *</Label>
-                {loadingSkus ? (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar SKU...
-                  </div>
-                ) : (
-                  <Select defaultValue={selectedSku} onValueChange={setSelectedSku}>
-                    <SelectTrigger id="sku">
-                      <SelectValue placeholder="Pilih Nama Barang" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-60">
-                      <SelectItem key="" value="" disabled>
-                        Pilih Nama Barang
-                      </SelectItem>
-                      {skuList.map((skuItem) => (
-                        <SelectItem key={skuItem.namaBarang} value={skuItem.namaBarang}>
-                          {skuItem.namaBarang}
-                          {skuItem.entitas && <span className="ml-2 text-xs text-muted-foreground">({skuItem.entitas})</span>}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="sj">Nomor Surat Jalan (SJ)</Label>
+                  <Label htmlFor="sj">Nomor Surat Jalan (SJ) *</Label>
                   <Input
                     id="sj"
-                    placeholder="Contoh: SJ-2026/XI/001"
+                    placeholder="Contoh: SJ-2026/XII/001"
                     value={nomorSJ}
                     onChange={(e) => setNomorSJ(e.target.value)}
+                    required
                   />
                 </div>
-
                 <div className="space-y-2">
-                  <Label htmlFor="tgl-inbound">Tanggal Inbound *</Label>
+                  <Label htmlFor="tgl-inbound">Tanggal Penerimaan *</Label>
                   <Input
                     id="tgl-inbound"
                     type="date"
@@ -328,133 +196,68 @@ export default function InboundForm() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="tgl-expired">Tanggal Kadaluarsa (Expired)</Label>
-                <Input
-                  id="tgl-expired"
-                  type="date"
-                  value={tanggalExpired}
-                  onChange={(e) => setTanggalExpired(e.target.value)}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Alokasi Rak Section */}
-          <Card className="mt-6">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-lg">Alokasi Rak (Maksimal 6)</CardTitle>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Tentukan kuantitas untuk masing-masing rak tujuan
-                </p>
-              </div>
-              <Badge variant="secondary" className="text-sm px-3 py-1 font-semibold">
-                Total Inbound: {totalQty}
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {allocations.map((alloc, idx) => {
-                const currentStock = rackOptions.find((r) => r.rack === alloc.rack)?.qtySistem || 0;
-
-                return (
-                  <div
-                    key={idx}
-                    className="p-3 border rounded-lg bg-card/50 flex flex-col sm:flex-row items-start sm:items-end gap-3"
-                  >
-                    <div className="flex-1 w-full space-y-1">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-xs font-semibold">Rak #{idx + 1}</Label>
-                        {alloc.rack && (
-                          <span className="text-[11px] text-muted-foreground">
-                            Stok Saat Ini: <strong className="text-foreground">{currentStock}</strong>
-                          </span>
-                        )}
-                      </div>
-                      <Select
-                        value={alloc.rack}
-                        onValueChange={(val) => updateAllocationRack(idx, val)}
-                        disabled={loadingRacks || !selectedSku}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={selectedSku ? 'Pilih Rak' : 'Pilih SKU dahulu'} />
-                        </SelectTrigger>
-                        <SelectContent className="max-h-56">
-                          {rackOptions.map((opt) => (
-                            <SelectItem key={opt.rack} value={opt.rack}>
-                              {opt.rack} {opt.qtySistem > 0 ? `(Stok: ${opt.qtySistem})` : '(Kosong)'}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="w-full sm:w-32 space-y-1">
-                      <Label className="text-xs font-semibold">Qty</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        value={alloc.qty || ''}
-                        onChange={(e) => updateAllocationQty(idx, e.target.value)}
-                        placeholder="0"
-                      />
-                    </div>
-
-                    {allocations.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:bg-destructive/10"
-                        onClick={() => removeAllocationRow(idx)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
+                <Label htmlFor="sku">Nama Barang (SKU) *</Label>
+                {loadingSkus ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar SKU...
                   </div>
-                );
-              })}
+                ) : (
+                  <Select value={selectedSku} onValueChange={setSelectedSku}>
+                    <SelectTrigger id="sku">
+                      <SelectValue placeholder="Pilih Nama Barang" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-60">
+                      <SelectItem value="" disabled>
+                        Pilih Nama Barang
+                      </SelectItem>
+                      {skuList.map((skuItem) => (
+                        <SelectItem key={skuItem.skuId} value={skuItem.namaBarang}>
+                          {skuItem.namaBarang}
+                          {skuItem.entitas && <span className="ml-2 text-xs text-muted-foreground">({skuItem.entitas})</span>}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
 
-              {allocations.length < 6 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full mt-2"
-                  onClick={addAllocationRow}
-                  disabled={!selectedSku}
-                >
-                  <Plus className="h-4 w-4 mr-2" /> Tambah Alokasi Rak
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Remarks & Actions */}
-          <Card className="mt-6">
-            <CardContent className="pt-6 space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="remarks">Catatan / Remarks</Label>
-                <Textarea
-                  id="remarks"
-                  placeholder="Tambahkan keterangan jika ada..."
-                  value={remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
-                  rows={2}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="qty">Kuantitas *</Label>
+                  <Input
+                    id="qty"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="0"
+                    value={qty}
+                    onChange={(e) => setQty(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="remarks">Catatan (opsional)</Label>
+                  <Input
+                    id="remarks"
+                    placeholder="Keterangan tambahan"
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                  />
+                </div>
               </div>
 
               <Button
                 type="submit"
                 className="w-full text-base font-semibold py-6"
-                disabled={submitting || !selectedSku || totalQty <= 0}
+                disabled={submitting || !selectedSku || !nomorSJ.trim() || !(Number(qty) > 0)}
               >
                 {submitting ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                    Menyimpan ke Google Sheets...
+                    Menyimpan ke Stage...
                   </>
                 ) : (
-                  `Simpan Inbound (${totalQty} Qty)`
+                  `Terima & Masukkan ke ${entity === 'BBB' ? 'Stage-12' : entity === 'BBT' ? 'Stage-11' : 'Stage'}`
                 )}
               </Button>
             </CardContent>

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLedger, getWarehouse, appendLedgerEntry } from '@/lib/db';
+import { getLedger, getWarehouse, appendLedgerEntry, isStageRack } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
@@ -84,6 +84,17 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: `Transfer antar entitas tidak diizinkan (asal ${src.entitas}, tujuan ${dst.entitas})`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Stage racks are handled exclusively by the staging placement flow.
+    if (isStageRack(fromRack) || isStageRack(toRack)) {
+      return NextResponse.json(
+        {
+          error:
+            'Transfer dari/ke rak Stage harus melalui halaman Staging Inbound (penempatan oleh Operator).',
         },
         { status: 400 }
       );

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLedger, getWarehouse, getCatalog, EntityFilter } from '@/lib/google-sheets';
+import { getLedger, getWarehouse, getCatalog, isStageRack, EntityFilter } from '@/lib/google-sheets';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,7 +96,10 @@ export async function POST(request: Request) {
 
     // Filter to the entity's racks
     const entityWarehouse = allWarehouse.filter(w => w.entitas === entitas);
-    const entityRackIds = new Set(entityWarehouse.map(w => w.rackId));
+    // Stage racks are excluded from picking (goods must be placed first).
+    const entityRackIds = new Set(
+      entityWarehouse.filter((w) => !isStageRack(w.rackId)).map(w => w.rackId)
+    );
 
     // Allocate only from lots physically on this entity's racks (rack
     // entitas is authoritative; ledger tags alone can leak other racks in).

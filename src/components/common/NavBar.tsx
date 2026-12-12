@@ -36,6 +36,7 @@ import {
   SlidersHorizontal,
   Settings2,
   Database,
+  PackageOpen,
   PackageSearch,
   Target,
   BookOpen,
@@ -111,6 +112,7 @@ const navSections: NavSection[] = [
     collapsedLabel: 'Ops',
     items: [
       { href: '/inbound', icon: PlusCircle, label: 'Penerimaan (Inbound)', roles: ['super-admin', 'manager'] },
+      { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator'] },
       { href: '/inventory', icon: Box, label: 'Stok (Inventory)', roles: ['super-admin', 'manager', 'operator'] },
       { href: '/outbound', icon: Package, label: 'Picking List Generator', roles: ['super-admin', 'manager'] },
       { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound (Selesai)', roles: ['super-admin', 'manager', 'operator'] },

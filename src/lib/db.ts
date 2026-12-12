@@ -639,6 +639,19 @@ export async function ensureRackExists(
   return { rackId, jenisLokasi: 'RACKING', entitas, status: 'Active', maxQty: null };
 }
 
+/** Staging racks for the two-step inbound flow (Admin → Stage → Operator → Rack). */
+export const STAGE_RACK_BY_ENTITY = {
+  BBT: 'Stage-11',
+  BBB: 'Stage-12',
+} as const;
+
+export const STAGE_RACK_IDS: readonly string[] = ['Stage-11', 'Stage-12'];
+
+export function isStageRack(rackId: string): boolean {
+  const k = String(rackId || '').trim().toLowerCase();
+  return STAGE_RACK_IDS.some((s) => s.toLowerCase() === k);
+}
+
 /** Create a new rack (Pengaturan Rak → Tambah Rak). */
 export async function createRack(input: {
   rackId: string;
