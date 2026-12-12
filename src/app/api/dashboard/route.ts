@@ -1,22 +1,15 @@
 import { NextResponse } from 'next/server';
-import { getFullDashboard, getCalculatorSummary, EntityFilter } from '@/lib/google-sheets';
+import { getFullDashboard, EntityFilter } from '@/lib/google-sheets';
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const ent = searchParams.get('ent')?.toUpperCase() as EntityFilter | null;
     
-    const validEntity: EntityFilter = (ent === 'BBB' || ent === 'BBT' || ent === 'ALL') ? ent : 'BBB';
-    
-    const [dashboardData, calculatorSummary] = await Promise.all([
-      getFullDashboard(validEntity),
-      getCalculatorSummary(validEntity),
-    ]);
+    const validEntity: EntityFilter = (ent === 'BBB' || ent === 'BBT' || ent === 'ALL') ? ent : 'ALL';
 
-    return NextResponse.json({
-      ...dashboardData,
-      calculatorSummary,
-    });
+    const dashboardData = await getFullDashboard(validEntity);
+    return NextResponse.json(dashboardData);
   } catch (error) {
     console.error('Dashboard API error:', error);
     return NextResponse.json(

@@ -154,7 +154,7 @@ function _numOrNull(v: unknown): number | null {
 export async function getCatalog(options?: { entity?: EntityFilter }): Promise<CatalogEntry[]> {
   const rows = await selectAll<any>('catalog', '*');
   return rows
-    .filter(r => options?.entity === 'ALL' || r.entitas === options?.entity)
+    .filter(r => !options?.entity || options.entity === 'ALL' || _entity(r.entitas) === options.entity)
     .map((r) => ({
       skuId: _str(r.sku_id),
       namaBarang: _str(r.nama_barang),
@@ -523,15 +523,16 @@ export async function seedUnitCost(): Promise<{ updated: number; errors: string[
 
   for (const [skuName, unitCost] of Object.entries(unitCostData)) {
     try {
-      const { error } = await supabaseAdmin
+      const { data: affected, error } = await supabaseAdmin
         .from('catalog')
         .update({ unit_cost: unitCost })
+        .select('sku_id')
         .ilike('nama_barang', skuName);
       
       if (error) {
         errors.push(`${skuName}: ${error.message}`);
       } else {
-        updated++;
+        updated += affected?.length || 0;
       }
     } catch (e) {
       errors.push(`${skuName}: ${e}`);
@@ -635,12 +636,24 @@ export async function getRackDetail(rackId: string): Promise<RackDetail | null> 
   if (!rack) return null;
 
   const rackEntries = ledger
-    .filter((l) => l.rackId === rackId && l.qtyIn > 0)
+    .filter((l) => l.rackId === rackId)
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-  const currentSku = rackEntries[0]?.skuName || '-';
+  const currentSku =
+    rackEntries.find((l) => l.qtyIn > 0)?.skuName || rackEntries[0]?.skuName || '-';
+  // Net quantity across ALL entries (inbound minus outbound).
   const totalQty = rackEntries.reduce((sum, l) => sum + l.qtyIn, 0);
-  const latestExpiry = rackEntries[0]?.expiredDate || '';
+  // Earliest expiry among lots that still have stock.
+  const lotTotals = new Map<string, number>();
+  for (const e of rackEntries) {
+    lotTotals.set(e.expiredDate || '', (lotTotals.get(e.expiredDate || '') || 0) + e.qtyIn);
+  }
+  const liveExpiries = Array.from(lotTotals.entries())
+    .filter(([, q]) => q > 0)
+    .map(([exp]) => exp)
+    .filter(Boolean)
+    .sort();
+  const latestExpiry = liveExpiries[0] || '';
 
   const skuEntry = catalog.find(
     (c) => c.namaBarang.toLowerCase() === currentSku.toLowerCase()
@@ -793,22 +806,24 @@ export async function updateStockOpnameSOH(
   petugas: string = '',
   catatan: string = ''
 ): Promise<void> {
-  // Determine the entity from the warehouse rack.
+  // Determine the entity from the warehouse rack (error if unknown).
   const { data: rack } = await supabaseAdmin
     .from('physical_warehouse')
     .select('entitas')
     .eq('rack_id', rackId)
     .maybeSingle();
-  const entitas = _entity(rack?.entitas);
+  if (!rack) throw new Error(`Rack ${rackId} tidak ditemukan`);
+  const entitas = _entity(rack.entitas);
 
-  // Current system qty for this rack+sku (sum of ledger).
-  const { data: ledgerRows, error: lErr } = await supabaseAdmin
-    .from('ledger')
-    .select('qty_in')
-    .eq('rack_id', rackId)
-    .ilike('sku_name', skuName);
-  if (lErr) throw new Error(`[ledger] ${lErr.message}`);
-  const qtySistem = (ledgerRows || []).reduce((sum, r) => sum + _num(r.qty_in), 0);
+  // Current system qty for this rack+sku (paginated ledger sum).
+  const ledgerAll = await getLedger();
+  const qtySistem = ledgerAll
+    .filter(
+      (e) =>
+        e.rackId === rackId &&
+        e.skuName.trim().toLowerCase() === skuName.trim().toLowerCase()
+    )
+    .reduce((sum, e) => sum + e.qtyIn, 0);
 
   // Calculate variance
   const variance = qtyFisikSOH - qtySistem;
@@ -817,8 +832,14 @@ export async function updateStockOpnameSOH(
   const akurasiPct =
     qtySistem > 0 ? (qtyFisikSOH / qtySistem) * 100 : qtyFisikSOH === 0 ? 100 : 0;
   
-  // Get unit cost from catalog
-  const sku = await getSKUByName(skuName);
+  // Get unit cost from catalog, scoped to this entity (names can collide
+  // across BBB/BBT).
+  const catalogAll = await getCatalog();
+  const sku = catalogAll.find(
+    (c) =>
+      c.namaBarang.trim().toLowerCase() === skuName.trim().toLowerCase() &&
+      c.entitas === entitas
+  );
   const unitCost = sku?.unitCost || 0;
   
   // Calculate Rupiah variance
@@ -857,22 +878,54 @@ export async function updateStockOpnameSOH(
 }
 
 export async function syncStockOpnameWithSystem(): Promise<void> {
-  const [ledger, opname] = await Promise.all([getLedger(), getStockOpname()]);
+  const [ledger, opname, catalogAll, warehouse] = await Promise.all([
+    getLedger(),
+    getStockOpname(),
+    getCatalog(),
+    getWarehouse(),
+  ]);
+  const rackEntitas = new Map(warehouse.map((w) => [w.rackId, w.entitas]));
+  const costByKey = new Map<string, number>();
+  for (const c of catalogAll) {
+    costByKey.set(`${c.namaBarang.trim().toLowerCase()}|${c.entitas}`, c.unitCost || 0);
+  }
 
   const systemMap = new Map<string, number>();
   for (const l of ledger) {
-    const key = `${l.rackId}|${l.skuName.toLowerCase()}`;
+    const key = `${l.rackId}|${l.skuName.trim().toLowerCase()}`;
     systemMap.set(key, (systemMap.get(key) || 0) + l.qtyIn);
   }
 
   for (const o of opname) {
-    const key = `${o.rackId}|${o.skuName.toLowerCase()}`;
+    const key = `${o.rackId}|${o.skuName.trim().toLowerCase()}`;
     const newSistem = systemMap.get(key) || 0;
     if (newSistem === o.qtySistem) continue;
 
+    // Recompute ALL derived columns so stored variance/Rp/accuracy/status
+    // stay consistent with the new system quantity.
+    const variance = o.qtyFisikSOH - newSistem;
+    const entitas = rackEntitas.get(o.rackId) || 'BBB';
+    const unitCost = costByKey.get(`${o.skuName.trim().toLowerCase()}|${entitas}`) || 0;
+    const akurasiPct =
+      newSistem > 0 ? (o.qtyFisikSOH / newSistem) * 100 : o.qtyFisikSOH === 0 ? 100 : 0;
+    const absVariance = Math.abs(variance);
+    const accuracyDiff = Math.abs(100 - akurasiPct);
+    const toleranceStatus =
+      absVariance === 0
+        ? 'Akurat'
+        : absVariance <= 1 || accuracyDiff <= 1.0
+          ? 'Toleransi'
+          : 'Selisih';
+
     const { error } = await supabaseAdmin
       .from('stock_opname')
-      .update({ qty_sistem: newSistem })
+      .update({
+        qty_sistem: newSistem,
+        variance,
+        selisih_rp: variance * unitCost,
+        akurasi_pct: Math.round(akurasiPct * 100) / 100,
+        tolerance_status: toleranceStatus,
+      })
       .eq('rack_id', o.rackId)
       .ilike('sku_name', o.skuName);
     if (error) throw new Error(`[stock_opname] ${error.message}`);
@@ -903,6 +956,8 @@ export interface InventoryLot {
   skuId: string;
   jenisLokasi: string;
   entitas: string;
+  /** True when this lot's rack+SKU has a physical opname count. */
+  counted?: boolean;
 }
 
 function formatDateShort(iso: string): string {
@@ -913,12 +968,31 @@ function formatDateShort(iso: string): string {
   return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+/** Calendar date (YYYY-MM-DD) in Asia/Jakarta for a Date or timestamp string. */
+function jakartaDateStr(input: Date | string = new Date()): string {
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+/** Parse a YYYY-MM-DD date string to UTC-midnight epoch ms (NaN if invalid). */
+function dateOnlyMs(s: string): number {
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return NaN;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
 function calculateDaysToExpiry(expiredDate: string): number {
   if (!expiredDate) return 9999;
-  const expDate = new Date(expiredDate + 'T00:00:00');
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.round((expDate.getTime() - today.getTime()) / 86400000);
+  const expMs = dateOnlyMs(expiredDate);
+  if (isNaN(expMs)) return 9999;
+  const todayMs = dateOnlyMs(jakartaDateStr());
+  return Math.round((expMs - todayMs) / 86400000);
 }
 
 function calculateFEFOStatus(daysToExpiry: number, qtySistem: number): string {
@@ -937,110 +1011,170 @@ export async function getInventoryLots(): Promise<InventoryLot[]> {
   ]);
   const catalog = filterActiveSkus(allCatalog);
 
-  const catalogByName = new Map(catalog.map((c) => [c.namaBarang.toLowerCase(), c]));
+  const catalogByNameEnt = new Map<string, CatalogEntry>();
+  const catalogByName = new Map<string, CatalogEntry>();
+  for (const c of catalog) {
+    const nameKey = c.namaBarang.trim().toLowerCase();
+    catalogByNameEnt.set(`${nameKey}|${c.entitas}`, c);
+    if (!catalogByName.has(nameKey)) catalogByName.set(nameKey, c);
+  }
   const warehouseByRack = new Map(warehouse.map((w) => [w.rackId, w]));
 
   const opnameMap = new Map<string, StockOpnameEntry>();
   for (const o of opname) {
-    opnameMap.set(`${o.rackId}|${o.skuName.toLowerCase()}`, o);
+    opnameMap.set(`${o.rackId}|${o.skuName.trim().toLowerCase()}`, o);
   }
 
-  // Aggregate ledger by (SKU + Rack + Expiry) for FEFO batches.
-  const lotMap = new Map<
-    string,
-    { qtyIn: number; timestamps: string[]; expiryDates: string[]; sjNumbers: string[] }
-  >();
+  // Aggregate ledger by (SKU + Entitas + Rack + Expiry) for FEFO batches.
+  // Entitas: rack entity (physical_warehouse) wins, ledger entity as fallback.
+  interface AggLot {
+    skuKey: string;
+    skuName: string;
+    entitas: string;
+    rackId: string;
+    qtyIn: number;
+    timestamps: string[];
+    expiryDates: string[];
+  }
+  const lotMap = new Map<string, AggLot>();
 
   for (const entry of ledger) {
-    const key = `${entry.skuName.toLowerCase()}|${entry.rackId}|${entry.expiredDate}`;
-    if (!lotMap.has(key)) {
-      lotMap.set(key, { qtyIn: 0, timestamps: [], expiryDates: [], sjNumbers: [] });
+    const skuKey = entry.skuName.trim().toLowerCase();
+    const entitas = warehouseByRack.get(entry.rackId)?.entitas ?? entry.entitas;
+    const key = `${skuKey}|${entitas}|${entry.rackId}|${entry.expiredDate}`;
+    let lot = lotMap.get(key);
+    if (!lot) {
+      lot = {
+        skuKey,
+        skuName: entry.skuName,
+        entitas,
+        rackId: entry.rackId,
+        qtyIn: 0,
+        timestamps: [],
+        expiryDates: [],
+      };
+      lotMap.set(key, lot);
     }
-    const lot = lotMap.get(key)!;
     lot.qtyIn += entry.qtyIn;
     lot.timestamps.push(entry.timestamp);
     lot.expiryDates.push(entry.expiredDate);
-    lot.sjNumbers.push(entry.sjNumber);
   }
 
   const lots: InventoryLot[] = [];
 
-  const rackSkuMap = new Map<string, string>();
-  for (const entry of ledger) {
-    if (!rackSkuMap.has(entry.rackId) || entry.qtyIn > 0) {
-      rackSkuMap.set(entry.rackId, entry.skuName);
+  // Group aggregated lots by rack+SKU+entity so the rack-level physical
+  // count (SOH) is allocated FEFO-first across that group's lots.
+  interface LotOut extends AggLot {
+    expiry: string;
+    soh: number;
+  }
+  const lotsByGroup = new Map<string, LotOut[]>();
+  for (const lot of lotMap.values()) {
+    const expiry = [...lot.expiryDates].filter(Boolean).sort()[0] || '';
+    const out: LotOut = { ...lot, expiry, soh: 0 };
+    const gKey = `${lot.rackId}|${lot.skuKey}|${lot.entitas}`;
+    if (!lotsByGroup.has(gKey)) lotsByGroup.set(gKey, []);
+    lotsByGroup.get(gKey)!.push(out);
+  }
+
+  const fefoCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  const racksWithLots = new Set<string>();
+
+  for (const groupLots of lotsByGroup.values()) {
+    groupLots.sort((a, b) => {
+      const ta = a.expiry ? dateOnlyMs(a.expiry) : Infinity;
+      const tb = b.expiry ? dateOnlyMs(b.expiry) : Infinity;
+      if (ta !== tb) return ta - tb;
+      return fefoCollator.compare(a.rackId, b.rackId);
+    });
+
+    const first = groupLots[0];
+    racksWithLots.add(first.rackId);
+    const opnameEntry = opnameMap.get(`${first.rackId}|${first.skuKey}`);
+    const hasOpname = !!opnameEntry;
+    const physical = opnameEntry?.qtyFisikSOH ?? 0;
+
+    // FEFO-fill the physical count across lots; any remainder
+    // (surplus/phantom) goes to the last lot so group sums reconcile.
+    if (hasOpname) {
+      let remaining = physical;
+      for (const lot of groupLots) {
+        if (lot.qtyIn > 0) {
+          lot.soh = Math.min(lot.qtyIn, Math.max(0, remaining));
+          remaining -= lot.soh;
+        }
+      }
+      if (remaining > 0) {
+        groupLots[groupLots.length - 1].soh += remaining;
+      }
+    }
+
+    for (const lot of groupLots) {
+      const meta =
+        catalogByNameEnt.get(`${lot.skuKey}|${lot.entitas}`) ||
+        catalogByName.get(lot.skuKey);
+      const latestTimestamp = [...lot.timestamps].sort().reverse()[0] || '-';
+      const variance = lot.soh - lot.qtyIn;
+      const akurasi = lot.qtyIn > 0 ? (lot.soh / lot.qtyIn) * 100 : 100;
+      const days = calculateDaysToExpiry(lot.expiry);
+
+      lots.push({
+        nomorRak: lot.rackId,
+        namaBarang: lot.skuName,
+        qtySistem: lot.qtyIn,
+        tanggalInbound: latestTimestamp,
+        tanggalExpired: lot.expiry,
+        expiredLabel: formatDateShort(lot.expiry),
+        daysToExpiry: days,
+        soh: lot.soh,
+        variance,
+        akurasi: Math.round(akurasi * 100) / 100,
+        statusFefo: calculateFEFOStatus(days, lot.qtyIn),
+        urutanFefo: 0,
+        stockPicking: 0,
+        barcode: meta?.barcode || '',
+        category: meta?.kategori || '',
+        unit: meta?.satuan || 'Pcs',
+        skuId: meta?.skuId || '',
+        jenisLokasi: warehouseByRack.get(lot.rackId)?.jenisLokasi || 'RACKING',
+        entitas: lot.entitas,
+        counted: hasOpname,
+      });
     }
   }
 
+  // Placeholder rows for racks with no lots at all (empty racks).
   for (const rack of warehouse) {
-    const skuName = rackSkuMap.get(rack.rackId);
-    const catalogEntry = skuName ? catalogByName.get(skuName.toLowerCase()) : null;
-
-    const lotEntries = Array.from(lotMap.entries())
-      .filter(([key]) => key.startsWith(`${(skuName || '').toLowerCase()}|${rack.rackId}|`))
-      .map(([, value]) => value);
-
-    if (lotEntries.length === 0 && !skuName) {
-      lots.push({
-        nomorRak: rack.rackId,
-        namaBarang: '-',
-        qtySistem: 0,
-        tanggalInbound: '-',
-        tanggalExpired: '-',
-        expiredLabel: '-',
-        daysToExpiry: 9999,
-        soh: 0,
-        variance: 0,
-        akurasi: 100,
-        statusFefo: 'OK',
-        urutanFefo: 0,
-        stockPicking: 0,
-        barcode: '',
-        category: '',
-        unit: 'Pcs',
-        skuId: '',
-        jenisLokasi: rack.jenisLokasi,
-        entitas: rack.entitas,
-      });
-    } else if (lotEntries.length > 0) {
-      for (const lot of lotEntries) {
-        const latestTimestamp = [...lot.timestamps].sort().reverse()[0] || '-';
-        const earliestExpiry = [...lot.expiryDates].filter(Boolean).sort()[0] || '';
-
-        const opnameEntry = opnameMap.get(`${rack.rackId}|${(skuName || '').toLowerCase()}`);
-        const soh = opnameEntry?.qtyFisikSOH || 0;
-        const variance = soh - lot.qtyIn;
-        const akurasi = lot.qtyIn > 0 ? (soh / lot.qtyIn) * 100 : 100;
-
-        lots.push({
-          nomorRak: rack.rackId,
-          namaBarang: skuName || '-',
-          qtySistem: lot.qtyIn,
-          tanggalInbound: latestTimestamp,
-          tanggalExpired: earliestExpiry,
-          expiredLabel: formatDateShort(earliestExpiry),
-          daysToExpiry: calculateDaysToExpiry(earliestExpiry),
-          soh,
-          variance,
-          akurasi: Math.round(akurasi * 100) / 100,
-          statusFefo: calculateFEFOStatus(calculateDaysToExpiry(earliestExpiry), lot.qtyIn),
-          urutanFefo: 0,
-          stockPicking: 0,
-          barcode: catalogEntry?.barcode || '',
-          category: catalogEntry?.kategori || '',
-          unit: catalogEntry?.satuan || 'Pcs',
-          skuId: catalogEntry?.skuId || '',
-          jenisLokasi: rack.jenisLokasi,
-          entitas: rack.entitas,
-        });
-      }
-    }
+    if (racksWithLots.has(rack.rackId)) continue;
+    lots.push({
+      nomorRak: rack.rackId,
+      namaBarang: '-',
+      qtySistem: 0,
+      tanggalInbound: '-',
+      tanggalExpired: '-',
+      expiredLabel: '-',
+      daysToExpiry: 9999,
+      soh: 0,
+      variance: 0,
+      akurasi: 100,
+      statusFefo: 'OK',
+      urutanFefo: 0,
+      stockPicking: 0,
+      barcode: '',
+      category: '',
+      unit: 'Pcs',
+      skuId: '',
+      jenisLokasi: rack.jenisLokasi,
+      entitas: rack.entitas,
+      counted: false,
+    });
   }
 
   return lots.sort((a, b) => {
-    if (a.qtySistem > 0 && b.qtySistem === 0) return -1;
-    if (a.qtySistem === 0 && b.qtySistem > 0) return 1;
-    if (a.qtySistem > 0 && b.qtySistem > 0) return a.daysToExpiry - b.daysToExpiry;
+    const ba = a.qtySistem > 0 ? 0 : 1;
+    const bb = b.qtySistem > 0 ? 0 : 1;
+    if (ba !== bb) return ba - bb;
+    if (ba === 0) return a.daysToExpiry - b.daysToExpiry;
     return a.nomorRak.localeCompare(b.nomorRak);
   });
 }
@@ -1075,20 +1209,13 @@ export async function getStockAsOf(
     catalog.map((c) => [c.namaBarang.trim().toLowerCase(), c.skuId])
   );
 
-  const endMs = asOf ? new Date(asOf + 'T23:59:59').getTime() : NaN;
-  const refDate = asOf
-    ? new Date(asOf + 'T00:00:00')
-    : (() => {
-        const d = new Date();
-        d.setHours(0, 0, 0, 0);
-        return d;
-      })();
+  const refMs = asOf ? dateOnlyMs(asOf) : dateOnlyMs(jakartaDateStr());
 
   const daysTo = (exp: string): number => {
     if (!exp) return 9999;
-    const d = new Date(exp + 'T00:00:00');
-    if (isNaN(d.getTime())) return 9999;
-    return Math.round((d.getTime() - refDate.getTime()) / 86400000);
+    const expMs = dateOnlyMs(exp);
+    if (isNaN(expMs) || isNaN(refMs)) return 9999;
+    return Math.round((expMs - refMs) / 86400000);
   };
 
   const map = new Map<
@@ -1098,9 +1225,10 @@ export async function getStockAsOf(
 
   for (const e of ledger) {
     if (e.qtyIn === 0) continue;
-    if (!isNaN(endMs) && e.timestamp) {
-      const t = new Date(e.timestamp).getTime();
-      if (!isNaN(t) && t > endMs) continue;
+    if (asOf && e.timestamp) {
+      // Calendar-date cutoff in Asia/Jakarta (YYYY-MM-DD string compare).
+      const entryDate = jakartaDateStr(e.timestamp);
+      if (entryDate && entryDate > asOf) continue;
     }
 
     // Entity: prefer the rack's entity (physical_warehouse — authoritative,
@@ -1168,19 +1296,17 @@ export async function getFullDashboard(entity?: EntityFilter) {
   const entityWarehouseIds = new Set(entityWarehouse.map((w) => w.rackId));
   const entityCatalogNames = new Set(entityCatalog.map((c) => c.namaBarang.toLowerCase()));
 
-  const filteredLots = lots.filter(
-    (l) =>
-      entityWarehouseIds.has(l.nomorRak) &&
-      (l.namaBarang === '-' || entityCatalogNames.has(l.namaBarang.toLowerCase()))
-  );
+  // Single authoritative entity source: each lot's entitas (rack-derived in
+  // getInventoryLots). No catalog-name gating, so stock is never invisible.
+  const reqEntity: EntityFilter = entity && entity !== 'ALL' ? entity : 'ALL';
+  const matchEntity = (e: string) => reqEntity === 'ALL' || e === reqEntity;
+  const filteredLots = lots.filter((l) => matchEntity(l.entitas));
 
   const activeLots = filteredLots.filter((l) => l.qtySistem > 0);
 
-  const expiredLots = activeLots.filter(
-    (l) => l.statusFefo === 'EXPIRED' || l.statusFefo === 'EXPIRED HARI INI'
-  );
+  const expiredLots = activeLots.filter((l) => l.daysToExpiry < 0);
   const expiringSoon = activeLots.filter(
-    (l) => l.daysToExpiry >= 0 && l.daysToExpiry <= 30 && l.statusFefo !== 'HABIS'
+    (l) => l.daysToExpiry >= 0 && l.daysToExpiry <= 30
   );
 
   const zoneMap: Record<string, number> = {};
@@ -1203,31 +1329,71 @@ export async function getFullDashboard(entity?: EntityFilter) {
     .map(([namaBarang, qty]) => ({ namaBarang, qty }));
 
   const entityRackIds = new Set(entityWarehouse.map((w) => w.rackId));
-  const emptyRacks = filteredLots.filter(
-    (l) => l.qtySistem === 0 && entityRackIds.has(l.nomorRak)
-  ).length;
 
-  const entityLotsWithOpname = filteredLots.filter(
-    (l) => (l.qtySistem > 0 || l.soh > 0) && entityRackIds.has(l.nomorRak)
+  // Distinct active racks (in scope) whose NET qty (all lots incl. <= 0,
+  // excluding '-' placeholders) is zero or absent.
+  const rackNet = new Map<string, number>();
+  for (const l of filteredLots) {
+    if (l.namaBarang === '-') continue;
+    rackNet.set(l.nomorRak, (rackNet.get(l.nomorRak) || 0) + l.qtySistem);
+  }
+  let emptyRacks = 0;
+  for (const rid of entityRackIds) {
+    if (!rackNet.has(rid) || rackNet.get(rid) === 0) emptyRacks += 1;
+  }
+
+  // SKU-level out-of-stock: active catalog SKUs with no positive net stock.
+  const activeCatalog = filterActiveSkus(entityCatalog);
+  const stockBySkuKey = new Map<string, number>();
+  for (const l of activeLots) {
+    const k = `${l.namaBarang.trim().toLowerCase()}|${l.entitas}`;
+    stockBySkuKey.set(k, (stockBySkuKey.get(k) || 0) + l.qtySistem);
+  }
+  const outOfStockSkus = activeCatalog.filter(
+    (c) => !(stockBySkuKey.get(`${c.namaBarang.trim().toLowerCase()}|${c.entitas}`) || 0)
   );
-  const totalVariance = entityLotsWithOpname.reduce((sum, l) => sum + l.variance, 0);
+
+  // Accuracy over COUNTED groups only (rack+SKU+entity with an opname
+  // record), quantity-weighted and capped at 100.
+  const countedGroups = new Map<string, { system: number; soh: number }>();
+  for (const l of filteredLots) {
+    if (!l.counted || l.namaBarang === '-') continue;
+    const k = `${l.nomorRak}|${l.namaBarang.trim().toLowerCase()}|${l.entitas}`;
+    const g = countedGroups.get(k) || { system: 0, soh: 0 };
+    g.system += l.qtySistem;
+    g.soh += l.soh;
+    countedGroups.set(k, g);
+  }
+  let countedSystem = 0;
+  let countedAbsVar = 0;
+  let countedVariance = 0;
+  for (const g of countedGroups.values()) {
+    countedSystem += g.system;
+    countedAbsVar += Math.abs(g.soh - g.system);
+    countedVariance += g.soh - g.system;
+  }
   const avgAccuracy =
-    entityLotsWithOpname.length > 0
-      ? entityLotsWithOpname.reduce((sum, l) => sum + l.akurasi, 0) /
-        entityLotsWithOpname.length
+    countedSystem > 0
+      ? Math.max(0, Math.min(100, 100 - (countedAbsVar / countedSystem) * 100))
       : 100;
+
+  const totalSKU = new Set(activeCatalog.map((c) => c.skuId)).size;
+  const totalSystemQty = filteredLots
+    .filter((l) => l.namaBarang !== '-')
+    .reduce((sum, l) => sum + l.qtySistem, 0);
+  const totalSOH = filteredLots.reduce((sum, l) => sum + l.soh, 0);
 
   return {
     entity: entity || 'ALL',
     summary: {
-      totalSKU: entityCatalogNames.size,
-      totalSystemQty: activeLots.reduce((sum, l) => sum + l.qtySistem, 0),
-      totalSOH: activeLots.reduce((sum, l) => sum + l.soh, 0),
-      variance: Math.round(totalVariance),
+      totalSKU,
+      totalSystemQty,
+      totalSOH,
+      variance: Math.round(countedVariance),
       accuracy: Math.round(avgAccuracy * 100) / 100,
       expiredCount: expiredLots.length,
       expiringCount: expiringSoon.length,
-      outOfStockCount: emptyRacks,
+      outOfStockCount: outOfStockSkus.length,
       emptySlots: emptyRacks,
     },
     alerts: {
@@ -1246,10 +1412,9 @@ export async function getFullDashboard(entity?: EntityFilter) {
         daysLeft: l.daysToExpiry,
         entitas: l.entitas,
       })),
-      outOfStock: filteredLots
-        .filter((l) => l.qtySistem === 0 && l.namaBarang !== '-' && entityRackIds.has(l.nomorRak))
+      outOfStock: outOfStockSkus
         .slice(0, 10)
-        .map((l) => ({ namaBarang: l.namaBarang, entitas: l.entitas })),
+        .map((c) => ({ namaBarang: c.namaBarang, entitas: c.entitas })),
     },
     charts: {
       topSkus: topSkus.map((s) => ({ ...s, entitas: entity || 'ALL' })),
@@ -1328,7 +1493,9 @@ export async function getCalculatorSummary(entity?: EntityFilter): Promise<Calcu
   ]);
 
   const entityFilter = entity || 'ALL';
-  const results = calculateInventoryMetrics({ lots, catalog, ledger, entity: entityFilter });
+  const results = filterActiveSkus(
+    calculateInventoryMetrics({ lots, catalog, ledger, entity: entityFilter })
+  );
 
   const kritisItems = results.filter((r) => r.status === 'KRITIS');
   const amanItems = results.filter((r) => r.status === 'AMAN');

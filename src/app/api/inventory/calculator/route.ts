@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const entParam = searchParams.get('ent')?.toUpperCase();
     const validEntities = ['BBB', 'BBT', 'ALL'] as const;
-    const entity: 'BBB' | 'BBT' | 'ALL' = validEntities.includes(entParam as any) ? (entParam as 'BBB' | 'BBT' | 'ALL') : 'BBB';
+    const entity: 'BBB' | 'BBT' | 'ALL' = validEntities.includes(entParam as any) ? (entParam as 'BBB' | 'BBT' | 'ALL') : 'ALL';
 
     const [lots, catalog, ledger] = await Promise.all([
       getInventoryLots(),

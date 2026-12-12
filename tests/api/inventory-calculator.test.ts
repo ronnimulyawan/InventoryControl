@@ -224,10 +224,10 @@ describe('GET /api/inventory/calculator', () => {
     expect(calls.calculateInventoryMetrics[0].entity).toBe('BBT');
   });
 
-  it('falls back to BBB for invalid ent values', async () => {
+  it('falls back to ALL for invalid ent values', async () => {
     resetCalls();
     await GET(makeRequest('?ent=INVALID'));
-    expect(calls.calculateInventoryMetrics[0].entity).toBe('BBB');
+    expect(calls.calculateInventoryMetrics[0].entity).toBe('ALL');
   });
 
   it('returns 500 when the data layer throws', async () => {
