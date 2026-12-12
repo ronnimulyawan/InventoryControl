@@ -279,7 +279,7 @@ function InventoryContent() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Boxes className="h-6 w-6 text-primary" /> Stok Gudang
+            <Boxes className="h-6 w-6 text-primary" /> Inventory
           </h1>
           <p className="text-muted-foreground mt-1">
             Stok per lot (barang, rak, qty, tanggal kedaluwarsa) pada tanggal

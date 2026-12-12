@@ -398,7 +398,7 @@ export function AuditPageContent() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <ShieldCheck className="h-6 w-6 text-primary" />
-            Audit &amp; Kepatuhan
+            Audit
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Log audit perubahan data dan rekonsiliasi valuasi persediaan SOX untuk entitas{' '}

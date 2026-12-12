@@ -194,7 +194,7 @@ export default function ProductDetailPage() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <PackageSearch className="h-6 w-6 text-primary" /> Detail Informasi Produk
+            <PackageSearch className="h-6 w-6 text-primary" /> Info Product
           </h1>
           <p className="text-muted-foreground mt-1">
             Gramasi, dimensi, volume, merek, dan deskripsi setiap produk.
@@ -351,7 +351,7 @@ export default function ProductDetailPage() {
         <DialogContent className="sm:max-w-[620px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <PackageSearch className="h-5 w-5" /> Detail Informasi Produk
+              <PackageSearch className="h-5 w-5" /> Info Product
             </DialogTitle>
             <DialogDescription>
               {editing?.namaBarang} ({editing?.skuId}) — {editing?.entitas} ·{' '}

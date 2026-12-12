@@ -135,7 +135,7 @@ export default function InboundForm() {
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Penerimaan Inbound (ke Stage)</h1>
+            <h1 className="text-2xl font-bold tracking-tight">Inbound</h1>
             <p className="text-muted-foreground text-sm">
               Admin mencatat Surat Jalan, barang, dan kuantitas — barang masuk ke area Stage sesuai entitas
             </p>

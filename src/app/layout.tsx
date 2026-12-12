@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Inventory Control",
-  description: "Dashboard Inbound & Stok Gudang",
+  description: "Dashboard Inbound & Inventory",
   icons: { icon: '/logo-bangor.svg' },
 };
 
