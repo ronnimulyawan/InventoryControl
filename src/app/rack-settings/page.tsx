@@ -214,7 +214,7 @@ export default function RackSettingsPage() {
           ) : (
             <div className="overflow-x-auto max-h-[560px] overflow-y-auto rounded-lg border border-border">
               <Table>
-                <TableHeader className="sticky top-0 bg-card z-10">
+                <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
                   <TableRow>
                     <TableHead className="w-36">Nomor Rak</TableHead>
                     <TableHead className="w-32">Zona</TableHead>

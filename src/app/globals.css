@@ -53,33 +53,34 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.97 0.006 250);
-  --foreground: oklch(0.22 0.03 255);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.03 255);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.03 255);
-  --primary: oklch(0.52 0.17 252);
+  /* Dark purple glassmorphism base */
+  --background: oklch(0.16 0.035 285);
+  --foreground: oklch(0.96 0.01 285);
+  --card: oklch(1 0 0 / 7%);
+  --card-foreground: oklch(0.96 0.01 285);
+  --popover: oklch(0.2 0.03 285);
+  --popover-foreground: oklch(0.96 0.01 285);
+  --primary: oklch(0.64 0.16 252);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.945 0.012 250);
-  --secondary-foreground: oklch(0.3 0.04 255);
-  --muted: oklch(0.945 0.012 250);
-  --muted-foreground: oklch(0.5 0.03 255);
-  --accent: oklch(0.93 0.018 250);
-  --accent-foreground: oklch(0.28 0.05 255);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.9 0.012 250);
-  --input: oklch(0.9 0.012 250);
-  --ring: oklch(0.52 0.17 252);
-  --chart-1: oklch(0.52 0.17 252);
-  --chart-2: oklch(0.65 0.14 195);
-  --chart-3: oklch(0.6 0.18 160);
-  --chart-4: oklch(0.72 0.16 85);
-  --chart-5: oklch(0.6 0.22 25);
-  /* Sidebar — deep professional navy (Baichuan-style) */
-  --sidebar: oklch(0.2 0.045 258);
-  --sidebar-foreground: oklch(0.94 0.01 250);
+  --secondary: oklch(1 0 0 / 10%);
+  --secondary-foreground: oklch(0.95 0.01 285);
+  --muted: oklch(1 0 0 / 8%);
+  --muted-foreground: oklch(0.76 0.02 285);
+  --accent: oklch(1 0 0 / 12%);
+  --accent-foreground: oklch(0.98 0 0);
+  --destructive: oklch(0.65 0.22 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.64 0.16 252);
+  --chart-1: oklch(0.64 0.16 252);
+  --chart-2: oklch(0.78 0.15 160);
+  --chart-3: oklch(0.8 0.15 85);
+  --chart-4: oklch(0.72 0.18 330);
+  --chart-5: oklch(0.8 0.16 55);
+  /* Sidebar — deep purple-navy to match the glass background */
+  --sidebar: oklch(0.145 0.035 280);
+  --sidebar-foreground: oklch(0.94 0.01 270);
   --sidebar-primary: oklch(0.62 0.16 252);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(1 0 0 / 8%);
@@ -123,6 +124,12 @@
     font-size: 14px;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background-color: var(--background);
+    background-image:
+      radial-gradient(60rem 40rem at 12% -10%, oklch(0.45 0.18 285 / 0.38), transparent 60%),
+      radial-gradient(52rem 36rem at 92% 112%, oklch(0.52 0.14 205 / 0.28), transparent 60%),
+      radial-gradient(38rem 26rem at 82% 8%, oklch(0.62 0.17 330 / 0.2), transparent 60%);
+    background-attachment: fixed;
   }
 }

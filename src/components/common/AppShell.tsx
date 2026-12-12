@@ -14,9 +14,9 @@ function ShellBody({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
 
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="min-h-screen flex">
       {!isLogin && (
-        <Suspense fallback={<aside className="fixed inset-y-0 left-0 z-50 w-20 lg:w-72 bg-card border-r border-border" />}>
+        <Suspense fallback={<aside className="fixed inset-y-0 left-0 z-50 w-16 lg:w-64 bg-sidebar border-r border-sidebar-border" />}>
           <NavBar />
         </Suspense>
       )}
@@ -24,7 +24,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
       <main
         className={cn(
           'flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out',
-          !isLogin && (collapsed ? 'lg:ml-20' : 'lg:ml-72')
+          !isLogin && (collapsed ? 'lg:ml-16' : 'lg:ml-64')
         )}
       >
         {/* Top spacing for mobile header */}

@@ -272,7 +272,7 @@ export default function ProductDetailPage() {
           ) : (
             <div className="overflow-x-auto max-h-[560px] overflow-y-auto rounded-lg border border-border">
               <Table>
-                <TableHeader className="sticky top-0 bg-card z-10">
+                <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
                   <TableRow>
                     <TableHead className="w-28">SKU ID</TableHead>
                     <TableHead>Nama Barang</TableHead>
