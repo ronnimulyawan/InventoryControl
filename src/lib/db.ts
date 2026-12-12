@@ -1266,7 +1266,7 @@ export async function getStockAsOf(
   ]);
   const rackEntitas = new Map(warehouse.map((w) => [w.rackId, w.entitas]));
   const skuIdMap = new Map(
-    catalog.map((c) => [c.namaBarang.trim().toLowerCase(), c.skuId])
+    catalog.map((c) => [`${c.namaBarang.trim().toLowerCase()}|${c.entitas}`, c.skuId])
   );
 
   const refMs = asOf ? dateOnlyMs(asOf) : dateOnlyMs(jakartaDateStr());
@@ -1302,7 +1302,7 @@ export async function getStockAsOf(
     let lot = map.get(key);
     if (!lot) {
       lot = {
-        skuId: skuIdMap.get(skuKey) || '',
+        skuId: skuIdMap.get(`${skuKey}|${entitas}`) || '',
         skuName: e.skuName,
         entitas,
         rackId: e.rackId,
