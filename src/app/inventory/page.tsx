@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useEntity } from '@/hooks/useEntity';
+import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -71,6 +72,8 @@ function InventoryContent() {
   const [error, setError] = useState<string | null>(null);
   // Entity follows the global sidebar selector (no per-page chooser).
   const { entity: entityFilter } = useEntity();
+  const { data: session } = useSession();
+  const isSuperAdmin = (session?.user as any)?.role === 'super-admin';
   const [asOfDate, setAsOfDate] = useState(todayStr());
   const [search, setSearch] = useState('');
 
@@ -290,6 +293,7 @@ function InventoryContent() {
           >
             <Download className="h-4 w-4" /> Export Excel
           </Button>
+          {isSuperAdmin && (
           <Button
             variant="outline"
             onClick={() => {
@@ -302,6 +306,7 @@ function InventoryContent() {
           >
             <Upload className="h-4 w-4" /> Import Excel
           </Button>
+          )}
           <Button onClick={fetchData} className="items-center justify-center gap-2">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
           </Button>
@@ -418,6 +423,7 @@ function InventoryContent() {
                         {formatDateLong(lot.expiredDate)}
                       </TableCell>
                       <TableCell className="text-center">
+                        {isSuperAdmin ? (
                         <div className="flex items-center justify-center gap-1.5">
                           <Button
                             size="sm"
@@ -440,6 +446,9 @@ function InventoryContent() {
                             <Trash2 className="h-3.5 w-3.5" /> Hapus
                           </Button>
                         </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

@@ -13,11 +13,11 @@ import { logAuditAction } from '@/lib/audit';
 export const dynamic = 'force-dynamic';
 
 /** Roles permitted to modify master data. */
-const WRITE_ROLES = ['super-admin', 'manager'];
+const WRITE_ROLES = ['super-admin'];
 
 function assertCanWrite(role: string | undefined): string | null {
   if (!role || !WRITE_ROLES.includes(role)) {
-    return 'Akses ditolak: hanya Super Admin dan Manager yang dapat mengubah data master';
+    return 'Akses ditolak: hanya Super Admin yang dapat mengubah data master';
   }
   return null;
 }

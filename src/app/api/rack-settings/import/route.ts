@@ -6,12 +6,12 @@ import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-const WRITE_ROLES = ['super-admin', 'manager'];
+const WRITE_ROLES = ['super-admin'];
 const VALID_ZONES = ['RACKING', 'FLOOR', 'CONTAINER', 'FREEZER'];
 
 function assertCanWrite(role: string | undefined): string | null {
   if (!role || !WRITE_ROLES.includes(role)) {
-    return 'Akses ditolak: hanya Super Admin dan Manager yang dapat mengimpor rak';
+    return 'Akses ditolak: hanya Super Admin yang dapat mengimpor rak';
   }
   return null;
 }

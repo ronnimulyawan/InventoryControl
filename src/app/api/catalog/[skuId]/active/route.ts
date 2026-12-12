@@ -16,10 +16,10 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Auth check: Super Admin / Manager only
-    if (session.user.role !== 'super-admin' && session.user.role !== 'manager') {
+    // Auth check: Super Admin only (master data)
+    if (session.user.role !== 'super-admin') {
       return NextResponse.json(
-        { error: 'Forbidden: Super Admin or Manager role required' },
+        { error: 'Forbidden: Super Admin role required' },
         { status: 403 }
       );
     }

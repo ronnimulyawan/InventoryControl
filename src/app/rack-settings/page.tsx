@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -48,6 +49,8 @@ const ENTITY_OPTIONS = [
 ] as const;
 
 export default function RackSettingsPage() {
+  const { data: session } = useSession();
+  const isSuperAdmin = (session?.user as any)?.role === 'super-admin';
   const [racks, setRacks] = useState<RackSetting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -249,6 +252,7 @@ export default function RackSettingsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 self-start lg:self-auto">
+          {isSuperAdmin && (
           <Button
             onClick={() => {
               setAddOpen(true);
@@ -258,6 +262,8 @@ export default function RackSettingsPage() {
           >
             <Plus className="h-4 w-4" /> Tambah Rak
           </Button>
+          )}
+          {isSuperAdmin && (
           <Button
             variant="outline"
             onClick={() => {
@@ -270,6 +276,7 @@ export default function RackSettingsPage() {
           >
             <Upload className="h-4 w-4" /> Import Excel
           </Button>
+          )}
           <Button
             variant="outline"
             onClick={handleExportRacks}
@@ -413,6 +420,7 @@ export default function RackSettingsPage() {
                               setDrafts((p) => ({ ...p, [rack.rackId]: e.target.value }))
                             }
                             className="w-36"
+                            disabled={!isSuperAdmin}
                             aria-label={`Batas qty rak ${rack.rackId}`}
                           />
                           {(drafts[rack.rackId] ?? '') === '' && rack.maxQty === null && (
@@ -427,6 +435,7 @@ export default function RackSettingsPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
+                        {isSuperAdmin ? (
                         <div className="flex items-center justify-end gap-1.5">
                           <Button
                             size="sm"
@@ -456,6 +465,9 @@ export default function RackSettingsPage() {
                             <Trash2 className="h-3.5 w-3.5" /> Hapus
                           </Button>
                         </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
