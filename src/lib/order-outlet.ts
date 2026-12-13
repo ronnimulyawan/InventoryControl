@@ -91,6 +91,7 @@ export interface PackingList {
   status: 'SIAP_KIRIM' | 'TERKIRIM';
   dibuatOleh: string;
   totalQty: number;
+  videoUrl?: string;
   createdAt: string;
   items: PackingItem[];
 }
@@ -579,6 +580,7 @@ function mapPacking(r: any, itemRows: any[]): PackingList {
     status: (_str(r.status) === 'TERKIRIM' ? 'TERKIRIM' : 'SIAP_KIRIM') as PackingList['status'],
     dibuatOleh: _str(r.dibuat_oleh),
     totalQty: _num(r.total_qty),
+    videoUrl: r.video_url ? _str(r.video_url) : undefined,
     createdAt: r.created_at ? _str(r.created_at) : '',
     items: itemRows.map((it: any) => ({
       skuName: _str(it.sku_name),
@@ -726,6 +728,22 @@ export async function setPackingStatus(
   const { data, error } = await supabaseAdmin
     .from('packing_lists')
     .update({ status, updated_at: new Date().toISOString() })
+    .eq('packing_number', packingNumber)
+    .select('*')
+    .single();
+  assertOk(error, 'packing_lists');
+  const list = await fetchPackingsWithItems([data]);
+  if (!list[0]) throw new Error('Packing list tidak ditemukan.');
+  return list[0];
+}
+
+export async function setPackingVideo(
+  packingNumber: string,
+  videoUrl: string
+): Promise<PackingList> {
+  const { data, error } = await supabaseAdmin
+    .from('packing_lists')
+    .update({ video_url: videoUrl, updated_at: new Date().toISOString() })
     .eq('packing_number', packingNumber)
     .select('*')
     .single();

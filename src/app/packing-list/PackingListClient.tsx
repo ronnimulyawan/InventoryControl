@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
@@ -20,6 +21,7 @@ import {
   Printer,
   FileSpreadsheet,
   Send,
+  CheckCircle2,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { PackingList } from '@/lib/order-outlet';
@@ -35,6 +37,8 @@ export default function PackingListClient() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PackingList | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -56,6 +60,10 @@ export default function PackingListClient() {
   }, []);
 
   async function markShipped(packing: PackingList) {
+    if (!packing.videoUrl) {
+      setVideoError('Video packing wajib diunggah sebelum submit.');
+      return;
+    }
     try {
       const res = await fetch(`/api/packing/${encodeURIComponent(packing.packingNumber)}`, {
         method: 'PATCH',
@@ -67,7 +75,41 @@ export default function PackingListClient() {
       setSelected(data);
       load();
     } catch (e: any) {
-      setError(e.message || 'Gagal memperbarui status');
+      setVideoError(e.message || 'Gagal memperbarui status');
+    }
+  }
+
+  async function handleVideoUpload(packing: PackingList, file: File) {
+    if (!file.type.startsWith('video/')) {
+      setVideoError('File harus berupa video.');
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setVideoError('Ukuran video maksimal 50 MB.');
+      return;
+    }
+    setVideoUploading(true);
+    setVideoError(null);
+    try {
+      const reader = new FileReader();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Gagal membaca file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(`/api/packing/${encodeURIComponent(packing.packingNumber)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ videoUrl: dataUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal mengunggah video');
+      setSelected(data);
+      load();
+    } catch (e: any) {
+      setVideoError(e.message || 'Gagal mengunggah video');
+    } finally {
+      setVideoUploading(false);
     }
   }
 
@@ -223,6 +265,35 @@ export default function PackingListClient() {
           <div className="text-right font-bold">
             Total: {selected?.totalQty.toLocaleString('id-ID')} unit
           </div>
+          {selected && selected.status === 'SIAP_KIRIM' && (
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-sm font-semibold">Video Packing (wajib sebelum submit)</p>
+              {selected.videoUrl ? (
+                <div className="flex items-center gap-2 text-sm text-emerald-600">
+                  <CheckCircle2 className="h-4 w-4" /> Video sudah diunggah
+                  <a href={selected.videoUrl} target="_blank" rel="noreferrer" className="underline text-primary">
+                    Lihat video
+                  </a>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Belum ada video. Unggah video packing untuk mengaktifkan tombol submit.</p>
+              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                <Input
+                  type="file"
+                  accept="video/*"
+                  disabled={videoUploading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f && selected) handleVideoUpload(selected, f);
+                    e.target.value = '';
+                  }}
+                />
+                {videoUploading && <Loader2 className="h-4 w-4 animate-spin" />}
+              </div>
+              {videoError && <p className="text-xs text-destructive">{videoError}</p>}
+            </div>
+          )}
           <DialogFooter className="gap-2 flex-wrap">
             {selected && (
               <>
@@ -233,7 +304,12 @@ export default function PackingListClient() {
                   <Printer className="h-4 w-4" /> Cetak / Simpan PDF
                 </Button>
                 {selected.status === 'SIAP_KIRIM' && (
-                  <Button onClick={() => markShipped(selected)} className="gap-1.5">
+                  <Button
+                    onClick={() => markShipped(selected)}
+                    disabled={!selected.videoUrl}
+                    className="gap-1.5"
+                    title={!selected.videoUrl ? 'Unggah video packing terlebih dahulu' : ''}
+                  >
                     <Send className="h-4 w-4" /> Tandai Terkirim
                   </Button>
                 )}

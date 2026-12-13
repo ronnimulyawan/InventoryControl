@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import { getPackingDetail, setPackingStatus } from '@/lib/order-outlet';
+import { getPackingDetail, setPackingStatus, setPackingVideo } from '@/lib/order-outlet';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,8 +55,26 @@ export async function PATCH(
     const { packingNumber } = await params;
     const body = await request.json().catch(() => ({}));
     const status = String(body?.status || '');
+    const videoUrl = body?.videoUrl ? String(body.videoUrl) : '';
+    if (videoUrl) {
+      const updated = await setPackingVideo(decodeURIComponent(packingNumber), videoUrl);
+      if (status === 'TERKIRIM') {
+        // require video before shipping
+        if (!updated.videoUrl) {
+          return NextResponse.json({ error: 'Video packing wajib diunggah sebelum submit.' }, { status: 400 });
+        }
+        return NextResponse.json(await setPackingStatus(decodeURIComponent(packingNumber), 'TERKIRIM'));
+      }
+      return NextResponse.json(updated);
+    }
     if (status !== 'SIAP_KIRIM' && status !== 'TERKIRIM') {
       return NextResponse.json({ error: 'Status tidak valid' }, { status: 400 });
+    }
+    if (status === 'TERKIRIM') {
+      const detail = await getPackingDetail(decodeURIComponent(packingNumber));
+      if (!detail?.videoUrl) {
+        return NextResponse.json({ error: 'Video packing wajib diunggah sebelum submit.' }, { status: 400 });
+      }
     }
     return NextResponse.json(
       await setPackingStatus(decodeURIComponent(packingNumber), status)

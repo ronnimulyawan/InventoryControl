@@ -123,6 +123,7 @@ function OutboundPageContent() {
   const [packingDone, setPackingDone] = useState<string | null>(null);
   const [pickingLoadInput, setPickingLoadInput] = useState('');
   const [autoAllocate, setAutoAllocate] = useState(false);
+  const [reviewChecked, setReviewChecked] = useState<Set<number>>(new Set());
 
   // Toast notifications
   const addToast = (type: 'success' | 'error', message: string) => {
@@ -969,7 +970,22 @@ function OutboundPageContent() {
                             {line.suggestion || '-'}
                           </TableCell>
                           <TableCell>
-                            {!line.matched && (
+                            {line.matched ? (
+                              <input
+                                type="checkbox"
+                                className="h-5 w-5 accent-primary cursor-pointer"
+                                checked={reviewChecked.has(line.index)}
+                                onChange={(e) => {
+                                  setReviewChecked((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(line.index);
+                                    else next.delete(line.index);
+                                    return next;
+                                  });
+                                }}
+                                aria-label={`Tandai ${line.skuName} sudah sesuai`}
+                              />
+                            ) : (
                               <Button variant="outline" size="sm" onClick={() => {}}>
                                 Cari
                               </Button>
@@ -982,10 +998,18 @@ function OutboundPageContent() {
                 </div>
 
                 {parsedLines.some(p => p.matched) && (
-                  <Button onClick={handleAllocate} disabled={allocating} className="w-full mt-4">
-                    {allocating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
-                    {allocating ? 'Mengalokasikan...' : 'Alokasikan (FEFO + Rack Sequence)'}
-                  </Button>
+                  <div className="flex gap-2 mt-4">
+                    <Button onClick={handleAllocate} disabled={allocating} variant="outline" className="flex-1">
+                      {allocating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
+                      {allocating ? 'Mengalokasikan...' : 'Alokasikan FEFO'}
+                    </Button>
+                    {parsedLines.filter(p => p.matched).every(p => reviewChecked.has(p.index)) && parsedLines.filter(p => p.matched).length > 0 && (
+                      <Button onClick={openConfirmDialog} disabled={allocations.length === 0} className="flex-1">
+                        <CheckCircle2 className="mr-2 h-4 w-4" />
+                        Submit (Buat Picking List)
+                      </Button>
+                    )}
+                  </div>
                 )}
               </CardContent>
             </Card>
