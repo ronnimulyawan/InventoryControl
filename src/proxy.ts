@@ -5,13 +5,8 @@ import { getToken } from 'next-auth/jwt';
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Aplikasi Android (user-agent BangorInventory): Dashboard TIDAK
-  // ditampilkan — halaman utama langsung diarahkan ke Staging Inbound,
-  // menu pertama aplikasi. Berlaku juga sebelum login (callback tujuan
-  // setelah login menjadi Staging Inbound).
-  if (pathname === '/' && /BangorInventory/.test(request.headers.get('user-agent') || '')) {
-    return NextResponse.redirect(new URL('/inbound/staging', request.url));
-  }
+  // (Redirect khusus aplikasi & role Purchasing dilakukan setelah token
+  // dibaca di bawah — lihat blok "role === 'purchasing'".)
 
   // Public paths that do not require authentication
   const isPublic = pathname === '/login' || 
@@ -58,6 +53,46 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = token.role as string;
+  const isNativeApp = /BangorInventory/.test(request.headers.get('user-agent') || '');
+
+  // Role Purchasing: hanya boleh membuka modul Purchasing.
+  if (role === 'purchasing') {
+    if (pathname === '/') {
+      return NextResponse.redirect(new URL('/purchasing', request.url));
+    }
+    const allowed =
+      pathname.startsWith('/purchasing') ||
+      pathname.startsWith('/api/purchasing') ||
+      pathname.startsWith('/api/profile') ||
+      pathname.startsWith('/api/auth');
+    if (!allowed) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Forbidden: akun Purchasing hanya dapat membuka modul Purchasing' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL('/purchasing', request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Modul Purchasing hanya untuk Super Admin & Purchasing.
+  if (pathname.startsWith('/purchasing') && role !== 'super-admin') {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+  if (pathname.startsWith('/api/purchasing')) {
+    return NextResponse.json(
+      { error: 'Forbidden: hanya Super Admin dan Purchasing yang dapat membuka modul ini' },
+      { status: 403 }
+    );
+  }
+
+  // Aplikasi Android (selain Purchasing): Dashboard tidak ditampilkan —
+  // halaman utama langsung ke Staging Inbound.
+  if (pathname === '/' && isNativeApp) {
+    return NextResponse.redirect(new URL('/inbound/staging', request.url));
+  }
 
   // Super Admin only paths
   if (isSuperAdminOnly) {
@@ -69,7 +104,7 @@ export async function proxy(request: NextRequest) {
 
   // Protect Inbound page (Only Super Admin and Manager). Scan pages are public (handled above).
   if (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/scan') && !pathname.startsWith('/inbound/staging')) {
-    if (role !== 'super-admin' && role !== 'manager') {
+    if (role !== 'super-admin' && role !== 'manager' && role !== 'admin-warehouse') {
       return NextResponse.redirect(new URL('/', request.url));
     }
   }

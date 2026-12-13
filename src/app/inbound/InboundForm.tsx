@@ -28,6 +28,7 @@ export default function InboundForm() {
   const [qty, setQty] = useState('');
   const [tanggalInbound, setTanggalInbound] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [poNumber, setPoNumber] = useState('');
 
   const [loadingSkus, setLoadingSkus] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -96,6 +97,7 @@ export default function InboundForm() {
           nomorSJ: nomorSJ.trim(),
           tanggalInbound,
           remarks: remarks.trim(),
+          poNumber: poNumber.trim().toUpperCase(),
         }),
       });
       const result = await res.json().catch(() => ({}));
@@ -109,6 +111,7 @@ export default function InboundForm() {
       setNomorSJ('');
       setQty('');
       setRemarks('');
+      setPoNumber('');
     } catch (err: any) {
       setErrorMessage(err.message || 'Terjadi kesalahan sistem.');
     } finally {
@@ -243,6 +246,18 @@ export default function InboundForm() {
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="poNumber">Nomor PO (opsional)</Label>
+                  <Input
+                    id="poNumber"
+                    placeholder="Cth: PO-261213-000001"
+                    value={poNumber}
+                    onChange={(e) => setPoNumber(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Isi bila barang ini untuk PO Purchasing — dipakai Actual Order.
+                  </p>
                 </div>
               </div>
 

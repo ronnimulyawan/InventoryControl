@@ -10,11 +10,11 @@ import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-const WRITE_ROLES = ['super-admin', 'manager'];
+const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse'];
 
 function assertCanWrite(role: string | undefined): string | null {
   if (!role || !WRITE_ROLES.includes(role)) {
-    return 'Akses ditolak: hanya Super Admin dan Manager yang dapat mencatat penerimaan inbound';
+    return 'Akses ditolak: hanya Super Admin, Manager, dan Admin Warehouse yang dapat mencatat penerimaan inbound';
   }
   return null;
 }
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     const totalQty = Number(body?.totalQty);
     const tanggalInbound = String(body?.tanggalInbound || '').trim();
     const remarks = String(body?.remarks || '').trim();
+    const poNumber = String(body?.poNumber || '').trim().toUpperCase();
 
     if (!nomorSJ) {
       return NextResponse.json({ error: 'Nomor Surat Jalan (SJ) wajib diisi' }, { status: 400 });
@@ -92,6 +93,7 @@ export async function POST(request: Request) {
       sjNumber: nomorSJ,
       remarks: remarks ? `INBOUND_STAGE ${remarks}` : 'INBOUND_STAGE',
       entitas,
+      poNumber: poNumber || undefined,
     });
 
     try {
@@ -105,6 +107,7 @@ export async function POST(request: Request) {
           stageRackId,
           qty: totalQty,
           nomorSJ,
+          poNumber: poNumber || undefined,
           entitas,
         },
       });
@@ -119,6 +122,7 @@ export async function POST(request: Request) {
       skuName: sku.namaBarang,
       qty: totalQty,
       nomorSJ,
+      poNumber: poNumber || undefined,
       message: `Diterima di ${stageRackId} (${entitas}): ${totalQty} unit ${sku.namaBarang} via SJ ${nomorSJ}.`,
     });
   } catch (error) {

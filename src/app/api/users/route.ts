@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getUsers, createUser } from '@/lib/user-service';
+import { isAppRole } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,9 +62,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!['super-admin', 'manager', 'operator'].includes(role)) {
+    if (!isAppRole(role)) {
       return NextResponse.json(
-        { error: 'Role tidak valid. Pilih: super-admin, manager, atau operator' },
+        { error: 'Role tidak valid. Pilih: super-admin, manager, operator, purchasing, atau admin-warehouse' },
         { status: 400 }
       );
     }

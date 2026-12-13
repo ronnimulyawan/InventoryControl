@@ -1,4 +1,5 @@
 import 'next-auth';
+import type { AppRole } from '@/lib/roles';
 
 declare module 'next-auth' {
   interface Session {
@@ -7,18 +8,18 @@ declare module 'next-auth' {
       name?: string | null;
       email?: string | null;
       image?: string | null;
-      role?: 'super-admin' | 'manager' | 'operator'; // Custom role property
+      role?: AppRole;
     };
   }
 
   interface User {
-    role?: 'super-admin' | 'manager' | 'operator'; // Custom role property for initial user object
+    role?: AppRole;
   }
 }
 
 declare module 'next-auth/jwt' {
   interface JWT {
     id?: string;
-    role?: 'super-admin' | 'manager' | 'operator'; // Custom role property for JWT
+    role?: AppRole;
   }
 }

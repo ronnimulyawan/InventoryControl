@@ -875,9 +875,11 @@ export async function appendLedgerEntry(entry: {
   sjNumber?: string;
   remarks?: string;
   entitas: 'BBB' | 'BBT';
+  /** Nomor PO Purchasing (untuk Actual Order) — opsional. */
+  poNumber?: string;
 }): Promise<string> {
   const recordId = entry.recordId || `REC-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-  const { error } = await supabaseAdmin.from('ledger').insert({
+  const payload: Record<string, unknown> = {
     record_id: recordId,
     timestamp: entry.timestamp || new Date().toISOString(),
     sku_name: entry.skuName,
@@ -887,7 +889,18 @@ export async function appendLedgerEntry(entry: {
     sj_number: entry.sjNumber || '',
     remarks: entry.remarks || '',
     entitas: entry.entitas,
-  });
+  };
+  const poNumber = (entry.poNumber || '').trim();
+  if (poNumber) {
+    const withPo = await supabaseAdmin
+      .from('ledger')
+      .insert({ ...payload, po_number: poNumber });
+    if (!withPo.error) return recordId;
+    // Kolom po_number belum ada (migrasi purchasing belum dijalankan) —
+    // simpan tanpa tautan PO agar penerimaan tidak gagal.
+    console.warn('[ledger] po_number belum tersedia, entri disimpan tanpa tautan PO:', withPo.error.message);
+  }
+  const { error } = await supabaseAdmin.from('ledger').insert(payload);
   if (error) throw new Error(`[ledger] ${error.message}`);
   return recordId;
 }

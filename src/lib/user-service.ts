@@ -1,10 +1,11 @@
 import { supabaseAdmin } from './supabase';
+import type { AppRole } from './roles';
 import bcrypt from 'bcryptjs';
 
 export interface UserRecord {
   email: string;
   name: string;
-  role: 'super-admin' | 'manager' | 'operator';
+  role: AppRole;
   createdAt: string;
   createdBy: string;
   /** Nomor induk pegawai (bila sudah diisi pengguna). */
@@ -21,7 +22,7 @@ interface RawUserRow {
   email: string;
   passwordHash: string;
   name: string;
-  role: 'super-admin' | 'manager' | 'operator';
+  role: AppRole;
   createdAt: string;
   createdBy: string;
   nip: string;
@@ -142,7 +143,7 @@ export async function createUser(data: {
   email: string;
   password: string;
   name: string;
-  role: 'super-admin' | 'manager' | 'operator';
+  role: AppRole;
   createdBy: string;
 }): Promise<{ success: boolean; message?: string }> {
   await ensureSuperAdmin();
@@ -191,7 +192,7 @@ export async function deleteUser(email: string): Promise<{ success: boolean; mes
  */
 export async function updateUserRole(
   email: string,
-  newRole: 'super-admin' | 'manager' | 'operator'
+  newRole: AppRole
 ): Promise<{ success: boolean; message?: string }> {
   const cleanEmail = email.toLowerCase().trim();
   if (cleanEmail === SUPER_ADMIN_EMAIL.toLowerCase()) {

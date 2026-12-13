@@ -39,15 +39,18 @@ import {
   AlertCircle,
   AlertTriangle,
 } from 'lucide-react';
+import type { AppRole } from '@/lib/roles';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 
 interface User {
   email: string;
   name: string;
-  role: 'super-admin' | 'manager' | 'operator';
+  role: AppRole;
   createdAt: string;
   createdBy: string;
+  nip?: string;
+  avatarUrl?: string;
 }
 
 interface Toast {
@@ -68,7 +71,7 @@ export default function UsersPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<'super-admin' | 'manager' | 'operator'>('operator');
+  const [newRole, setNewRole] = useState<AppRole>('operator');
   const [addLoading, setAddLoading] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -93,7 +96,7 @@ export default function UsersPage() {
 
   // Edit role state
   const [editEmail, setEditEmail] = useState('');
-  const [editRole, setEditRole] = useState<'super-admin' | 'manager' | 'operator'>('operator');
+  const [editRole, setEditRole] = useState<AppRole>('operator');
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -173,7 +176,7 @@ export default function UsersPage() {
 
 // Handle edit role
   const handleEditRole = async (email: string, role: string) => {
-    const validRole = role as 'super-admin' | 'manager' | 'operator';
+    const validRole = role as AppRole;
     setEditEmail(email);
     setEditRole(validRole);
     setEditError(null);
@@ -307,11 +310,15 @@ export default function UsersPage() {
       'super-admin': 'bg-purple-100 text-purple-800 border-purple-200',
       'manager': 'bg-blue-100 text-blue-800 border-blue-200',
       'operator': 'bg-green-100 text-green-800 border-green-200',
+      'purchasing': 'bg-orange-100 text-orange-800 border-orange-200',
+      'admin-warehouse': 'bg-teal-100 text-teal-800 border-teal-200',
     };
     const labels = {
       'super-admin': 'Super Admin',
       'manager': 'Manager',
       'operator': 'Operator',
+      'purchasing': 'Purchasing',
+      'admin-warehouse': 'Admin Warehouse',
     };
     return (
       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${badges[role as keyof typeof badges] || badges.operator}`}>
@@ -426,12 +433,14 @@ export default function UsersPage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="new-role">Role <span className="text-destructive">*</span></Label>
-                <Select value={newRole} onValueChange={(val) => setNewRole(val as 'super-admin' | 'manager' | 'operator')} disabled={addLoading}>
+                <Select value={newRole} onValueChange={(val) => setNewRole(val as AppRole)} disabled={addLoading}>
                   <SelectTrigger id="new-role">
                     <SelectValue placeholder="Pilih role" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="operator">Operator - Akses operasional (Inbound, Outbound, Opname)</SelectItem>
+                    <SelectItem value="admin-warehouse">Admin Warehouse - Operasional gudang (Inbound, Staging, Inventory, Outbound, Opname, Label)</SelectItem>
+                    <SelectItem value="purchasing">Purchasing - Hanya modul Purchasing (PO, vendor, laporan pembelian)</SelectItem>
                     <SelectItem value="manager">Manager - Akses manajemen + laporan</SelectItem>
                     <SelectItem value="super-admin">Super Admin - Akses penuh termasuk manajemen pengguna</SelectItem>
                   </SelectContent>
@@ -589,11 +598,18 @@ export default function UsersPage() {
                   {users.map((user) => (
                     <TableRow key={user.email} className="hover:bg-muted/50">
                       <TableCell className="font-mono text-sm">{user.email}</TableCell>
-                      <TableCell>{user.name}</TableCell>
+                      <TableCell>
+                        <span className="flex items-center gap-2">
+                          {user.avatarUrl ? (
+                            <img src={user.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover flex-shrink-0" />
+                          ) : null}
+                          <span>{user.name}</span>
+                        </span>
+                      </TableCell>
                       <TableCell>
                         <Select
                           value={user.role}
-                          onValueChange={(newRole) => handleEditRole(user.email, newRole as 'super-admin' | 'manager' | 'operator')}
+                          onValueChange={(newRole) => handleEditRole(user.email, newRole as AppRole)}
                           disabled={editLoading && editEmail === user.email}
                         >
                           <SelectTrigger className="w-[180px]">
@@ -602,6 +618,8 @@ export default function UsersPage() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="operator">Operator</SelectItem>
+                            <SelectItem value="admin-warehouse">Admin Warehouse</SelectItem>
+                            <SelectItem value="purchasing">Purchasing</SelectItem>
                             <SelectItem value="manager">Manager</SelectItem>
                             <SelectItem value="super-admin">Super Admin</SelectItem>
                           </SelectContent>

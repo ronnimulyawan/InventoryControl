@@ -89,6 +89,20 @@ const ROLE_CONFIG = {
     showInsights: true,
     showQuickActions: true,
   },
+  purchasing: {
+    label: 'Purchasing',
+    primaryColor: 'bg-orange-500',
+    workTypes: [] as const,
+    showInsights: false,
+    showQuickActions: false,
+  },
+  'admin-warehouse': {
+    label: 'Admin Warehouse',
+    primaryColor: 'bg-teal-500',
+    workTypes: ['picking', 'opname', 'replenishment', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
 } as const;
 
 export function SmartWorkbench() {
@@ -112,7 +126,7 @@ export function SmartWorkbench() {
   // Aplikasi Android tidak menampilkan Dashboard: langsung ke Staging
   // Inbound (pengaman bila user-agent muatan pertama belum terpasang).
   useEffect(() => {
-    if (detectNativeApp()) {
+    if (detectNativeApp() && role !== 'purchasing') {
       router.replace('/inbound/staging');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
