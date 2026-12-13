@@ -536,11 +536,29 @@ function OutboundPageContent() {
       const msg = `Outbound dikonfirmasi! Picking List #${data.pickingListNo} untuk RO ${data.roNumber} dibuat.`;
       setSuccess(msg);
       addToast('success', msg);
-      
+
       // Keep allocations for the export view but clear the upload step
       setParsedLines([]);
       setPdfFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
+
+      // Antrian DO berikutnya (jika generate picking dipilih beberapa sekaligus)
+      try {
+        const raw = sessionStorage.getItem('doQueue');
+        const queue: string[] = raw ? JSON.parse(raw) : [];
+        if (queue.length > 0) {
+          const [next, ...rest] = queue;
+          if (rest.length > 0) sessionStorage.setItem('doQueue', JSON.stringify(rest));
+          else sessionStorage.removeItem('doQueue');
+          setTimeout(() => {
+            if (window.confirm(`Lanjutkan generate picking untuk DO berikutnya: ${next}?`)) {
+              window.location.href = `/outbound?do=${encodeURIComponent(next)}`;
+            }
+          }, 800);
+        }
+      } catch {
+        sessionStorage.removeItem('doQueue');
+      }
     } catch (e) {
       const msg = 'Gagal konfirmasi: ' + (e as Error).message;
       setRoError(msg);

@@ -32,6 +32,38 @@ export default function RequestOrderClient() {
   const [statusFilter, setStatusFilter] = useState('');
   const [selected, setSelected] = useState<DeliveryOrder | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [checkedDos, setCheckedDos] = useState<Set<string>>(new Set());
+
+  const toggleCheck = (doNumber: string) => {
+    setCheckedDos((prev) => {
+      const next = new Set(prev);
+      if (next.has(doNumber)) next.delete(doNumber);
+      else next.add(doNumber);
+      return next;
+    });
+  };
+
+  const toggleCheckAll = () => {
+    const eligible = orders.filter((d) => d.status === 'MENUNGGU').map((d) => d.doNumber);
+    setCheckedDos((prev) => {
+      if (prev.size === eligible.length && eligible.length > 0) return new Set();
+      return new Set(eligible);
+    });
+  };
+
+  const handleBulkGenerate = () => {
+    const selectedList = orders.filter((d) => checkedDos.has(d.doNumber));
+    if (!selectedList.length) return;
+    // Simpan antrian DO yang tersisa (selain yang pertama) ke sessionStorage
+    // agar Outbound bisa melanjutkan ke DO berikutnya setelah konfirmasi.
+    const queue = selectedList.map((d) => d.doNumber);
+    if (queue.length > 1) {
+      sessionStorage.setItem('doQueue', JSON.stringify(queue.slice(1)));
+    } else {
+      sessionStorage.removeItem('doQueue');
+    }
+    router.push(`/outbound?do=${encodeURIComponent(queue[0])}`);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,6 +76,7 @@ export default function RequestOrderClient() {
       const json = await res.json().catch(() => null);
       if (!res.ok) setError(json?.error || 'Gagal memuat Request Order.');
       else setOrders(Array.isArray(json) ? json : []);
+      setCheckedDos(new Set());
     } catch {
       setError('Gagal memuat Request Order.');
     } finally {
@@ -121,6 +154,11 @@ export default function RequestOrderClient() {
         <Button onClick={load} disabled={loading} className="gap-1.5">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Cari
         </Button>
+        {checkedDos.size > 0 && (
+          <Button onClick={handleBulkGenerate} className="gap-1.5 ml-auto">
+            <Zap className="h-4 w-4" /> Generate Picking ({checkedDos.size})
+          </Button>
+        )}
       </div>
 
       <Card>
@@ -139,6 +177,18 @@ export default function RequestOrderClient() {
               <Table>
                 <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
                   <TableRow>
+                    <TableHead className="w-10 text-center">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary cursor-pointer"
+                        checked={
+                          orders.filter((d) => d.status === 'MENUNGGU').length > 0 &&
+                          checkedDos.size === orders.filter((d) => d.status === 'MENUNGGU').length
+                        }
+                        onChange={toggleCheckAll}
+                        aria-label="Pilih semua DO menunggu"
+                      />
+                    </TableHead>
                     <TableHead>Nomor DO</TableHead>
                     <TableHead>Tanggal</TableHead>
                     <TableHead>Outlet</TableHead>
@@ -151,6 +201,17 @@ export default function RequestOrderClient() {
                 <TableBody>
                   {orders.map((d) => (
                     <TableRow key={d.id} className="hover:bg-accent/50">
+                      <TableCell className="text-center">
+                        {d.status === 'MENUNGGU' ? (
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-primary cursor-pointer"
+                            checked={checkedDos.has(d.doNumber)}
+                            onChange={() => toggleCheck(d.doNumber)}
+                            aria-label={`Pilih ${d.doNumber}`}
+                          />
+                        ) : null}
+                      </TableCell>
                       <TableCell>
                         <button
                           onClick={() => openDetail(d)}
