@@ -76,6 +76,16 @@ export default function UsersPage() {
   const [outletOptions, setOutletOptions] = useState<
     Array<{ id: string; namaOutlet: string; entitas: string; aktif: boolean }>
   >([]);
+  // Opsi outlet untuk dropdown akun Outlet — selalu sertakan BBT - Pasar Lama
+  // (dibuat otomatis saat akun disimpan bila outletnya belum ada di master).
+  const outletSelectOptions = [
+    ...outletOptions.filter((o) => o.aktif),
+    ...(outletOptions.some(
+      (o) => o.namaOutlet.trim().toLowerCase() === 'pasar lama' && o.entitas === 'BBT'
+    )
+      ? []
+      : [{ id: '__pasar_lama__', namaOutlet: 'Pasar Lama', entitas: 'BBT', aktif: true }]),
+  ];
   const [addLoading, setAddLoading] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -163,6 +173,25 @@ export default function UsersPage() {
     setAddLoading(true);
 
     try {
+      // Bila yang dipilih "BBT - Pasar Lama" tetapi outletnya belum ada di
+      // master, buat outletnya dulu lalu ikat akun baru ke outlet tersebut.
+      let outletIdToUse: string | null = newRole === 'outlet' ? newOutletId || null : null;
+      if (newOutletId === '__pasar_lama__') {
+        const oRes = await fetch('/api/order-outlet/outlets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            namaOutlet: 'Pasar Lama',
+            entitas: 'BBT',
+            alamat: '',
+            pic: '',
+            nomorHp: '',
+          }),
+        });
+        const oData = await oRes.json().catch(() => ({}));
+        if (!oRes.ok) throw new Error(oData.error || 'Gagal membuat outlet Pasar Lama');
+        outletIdToUse = oData.id;
+      }
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -171,7 +200,7 @@ export default function UsersPage() {
           password: newPassword,
           name: newName.trim(),
           role: newRole,
-          outletId: newRole === 'outlet' ? newOutletId || null : null,
+          outletId: outletIdToUse,
         }),
       });
 
@@ -478,11 +507,9 @@ export default function UsersPage() {
                       <SelectValue placeholder="Pilih outlet akun ini" />
                     </SelectTrigger>
                     <SelectContent>
-                      {outletOptions
-                        .filter((o) => o.aktif)
-                        .map((o) => (
+                      {outletSelectOptions.map((o) => (
                           <SelectItem key={o.id} value={o.id}>
-                            {o.namaOutlet} ({o.entitas})
+                            {o.entitas} - {o.namaOutlet}
                           </SelectItem>
                         ))}
                     </SelectContent>
