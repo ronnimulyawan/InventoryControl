@@ -122,6 +122,7 @@ function OutboundPageContent() {
   const [packingBusy, setPackingBusy] = useState(false);
   const [packingDone, setPackingDone] = useState<string | null>(null);
   const [pickingLoadInput, setPickingLoadInput] = useState('');
+  const [autoAllocate, setAutoAllocate] = useState(false);
 
   // Toast notifications
   const addToast = (type: 'success' | 'error', message: string) => {
@@ -171,7 +172,8 @@ function OutboundPageContent() {
             suggestion: it.skuName,
           }))
         );
-        setSuccess(`DO ${d.doNumber} untuk ${d.outletNama} dimuat — lanjutkan Alokasikan FEFO lalu Konfirmasi.`);
+        setSuccess(`DO ${d.doNumber} untuk ${d.outletNama} dimuat — alokasi FEFO berjalan otomatis, lalu klik Konfirmasi.`);
+        setAutoAllocate(true);
       } catch {
         setError('Gagal memuat DO untuk picking.');
       }
@@ -478,6 +480,14 @@ function OutboundPageContent() {
       setAllocating(false);
     }
   }
+
+  // Auto-alokasi FEFO ketika halaman dibuka dari Request Order (?do=...)
+  useEffect(() => {
+    if (!autoAllocate || parsedLines.length === 0 || allocations.length > 0) return;
+    setAutoAllocate(false);
+    handleAllocate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAllocate, parsedLines]);
 
   // Open the RO dialog before confirming
   function openConfirmDialog() {
