@@ -92,6 +92,16 @@ export default function OrderOutletClient() {
     return skuOptions.filter((s) => !s.entitas || s.entitas === selectedOutlet.entitas);
   }, [skuOptions, selectedOutlet]);
 
+  // Pilihan satuan dari katalog (unik, kapitalisasi dari kemunculan pertama).
+  const unitOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const s of skuOptions) {
+      const u = (s.satuan || '').trim();
+      if (u && !seen.has(u.toLowerCase())) seen.set(u.toLowerCase(), u);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [skuOptions]);
+
   const loadDos = useCallback(async () => {
     setListLoading(true);
     try {
@@ -140,11 +150,15 @@ export default function OrderOutletClient() {
   function pickSku(item: DraftItem, skuKey: string) {
     const sku = visibleSkus.find((s) => `${s.skuId || s.namaBarang}|${s.entitas}` === skuKey);
     if (!sku) return;
+    const canonicalSatuan =
+      unitOptions.find((u) => u.toLowerCase() === (sku.satuan || '').trim().toLowerCase()) ||
+      sku.satuan ||
+      'Pcs';
     updateDraft(item.key, {
       skuKey,
       skuId: sku.skuId || '',
       skuName: sku.namaBarang,
-      satuan: sku.satuan || 'Pcs',
+      satuan: canonicalSatuan,
     });
   }
 
@@ -289,7 +303,24 @@ export default function OrderOutletClient() {
                 </div>
                 <div className="col-span-4 md:col-span-1 space-y-1">
                   <Label className="text-xs">Satuan</Label>
-                  <Input value={item.satuan} onChange={(e) => updateDraft(item.key, { satuan: e.target.value })} />
+                  <Select
+                    value={item.satuan}
+                    onValueChange={(v) => updateDraft(item.key, { satuan: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Satuan" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(item.satuan && !unitOptions.includes(item.satuan)
+                        ? [item.satuan, ...unitOptions]
+                        : unitOptions
+                      ).map((u) => (
+                        <SelectItem key={u} value={u}>
+                          {u}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="col-span-3 md:col-span-1 flex justify-end pb-1">
                   <Button
