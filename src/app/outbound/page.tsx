@@ -1004,7 +1004,7 @@ function OutboundPageContent() {
                       {allocating ? 'Mengalokasikan...' : 'Alokasikan FEFO'}
                     </Button>
                     {parsedLines.filter(p => p.matched).every(p => reviewChecked.has(p.index)) && parsedLines.filter(p => p.matched).length > 0 && (
-                      <Button onClick={openConfirmDialog} disabled={allocations.length === 0} className="flex-1">
+                      <Button onClick={openConfirmDialog} className="flex-1">
                         <CheckCircle2 className="mr-2 h-4 w-4" />
                         Submit (Buat Picking List)
                       </Button>
