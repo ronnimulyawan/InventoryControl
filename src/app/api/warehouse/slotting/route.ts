@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   try {
     const session = await auth();
 
-    // Read-only for all authenticated roles (Operator can view the move list).
+    // Read-only for all authenticated roles (Stockkeeper can view the move list).
     if (!session?.user?.email) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

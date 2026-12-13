@@ -16,7 +16,7 @@ export type AppRole = (typeof APP_ROLES)[number];
 export const ROLE_LABELS_ID: Record<string, string> = {
   'super-admin': 'Super Admin',
   manager: 'Manager',
-  operator: 'Operator',
+  operator: 'Stockkeeper',
   purchasing: 'Purchasing',
   'admin-warehouse': 'Admin Warehouse',
   picker: 'Picker',

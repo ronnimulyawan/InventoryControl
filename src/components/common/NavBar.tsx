@@ -59,7 +59,7 @@ import { Input } from '@/components/ui/input';
 const ROLE_LABELS: Record<string, string> = {
   'super-admin': 'Super Admin',
   manager: 'Manager',
-  operator: 'Operator',
+  operator: 'Stockkeeper',
   purchasing: 'Purchasing',
   'admin-warehouse': 'Admin Warehouse',
 };
@@ -948,7 +948,7 @@ export function NavBar() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Jabatan</label>
-              <Input value={ROLE_LABELS[role || 'operator'] || role || 'Operator'} disabled />
+              <Input value={ROLE_LABELS[role || 'operator'] || role || 'Stockkeeper'} disabled />
             </div>
             <div className="space-y-2">
               <label htmlFor="prof-nip" className="text-sm font-medium">NIP</label>

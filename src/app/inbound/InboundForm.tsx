@@ -147,7 +147,7 @@ export default function InboundForm() {
 
         <div className="mb-4 p-3 rounded-md bg-primary/10 border border-primary/20 flex items-center gap-2 text-sm">
           <Info className="h-4 w-4 flex-shrink-0 text-primary" />
-          <span>{stageHint} Pemindahan ke rak tujuan dan pengisian tanggal kedaluwarsa dilakukan Operator di halaman Staging Inbound.</span>
+          <span>{stageHint} Pemindahan ke rak tujuan dan pengisian tanggal kedaluwarsa dilakukan Stockkeeper di halaman Staging Inbound.</span>
         </div>
 
         {errorMessage && (

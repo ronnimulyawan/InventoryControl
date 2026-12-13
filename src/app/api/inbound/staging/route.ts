@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/inbound/staging
- * Antrean barang di rak Stage (belum ditempatkan Operator ke rak tujuan).
+ * Antrean barang di rak Stage (belum ditempatkan Stockkeeper ke rak tujuan).
  * Mengelompokkan net qty per (SKU + Entitas + Rak Stage), qty > 0 saja.
  */
 export async function GET() {

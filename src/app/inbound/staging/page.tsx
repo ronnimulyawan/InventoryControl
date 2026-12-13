@@ -172,7 +172,7 @@ export default function StagingPage() {
               <Info className="h-10 w-10 mx-auto mb-3 opacity-50" />
               <p>Tidak ada barang di Stage saat ini.</p>
               <p className="text-sm mt-1">
-                Semua barang sudah ditempatkan Operator ke rak tujuan.
+                Semua barang sudah ditempatkan Stockkeeper ke rak tujuan.
               </p>
             </div>
           ) : (

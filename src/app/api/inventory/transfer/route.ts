@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            'Transfer dari/ke rak Stage harus melalui halaman Staging Inbound (penempatan oleh Operator).',
+            'Transfer dari/ke rak Stage harus melalui halaman Staging Inbound (penempatan oleh Stockkeeper).',
         },
         { status: 400 }
       );

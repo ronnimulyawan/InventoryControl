@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 /**
  * POST /api/inbound/place
  *
- * Langkah 2 inbound (Operator): pindahkan qty dari Stage ke rak tujuan
+ * Langkah 2 inbound (Stockkeeper): pindahkan qty dari Stage ke rak tujuan
  * sambil mengisi tanggal kedaluwarsa.
  * Body: { skuName, entitas, fromStageRackId, toRackId, qty, expiredDate }
  * Semua pengguna terautentikasi (middleware) dapat menempatkan;
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
     }
 
     // Potong lot Stage per kedaluwarsa (FEFO), lalu masukkan ke rak tujuan
-    // dengan kedaluwarsa baru dari Operator. Kompensasi penuh bila gagal.
+    // dengan kedaluwarsa baru dari Stockkeeper. Kompensasi penuh bila gagal.
     const takes: Array<{ expiredDate: string; take: number }> = [];
     let remainingPlace = qty;
     for (const lot of sourceLots) {

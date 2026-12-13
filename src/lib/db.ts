@@ -640,7 +640,7 @@ export async function ensureRackExists(
   return { rackId, jenisLokasi: 'RACKING', entitas, status: 'Active', maxQty: null };
 }
 
-/** Staging racks untuk alur inbound dua tahap (Admin → Stage → Operator → Rak).
+/** Staging racks untuk alur inbound dua tahap (Admin → Stage → Stockkeeper → Rak).
  * Definisi & deteksi varian nama (Stage-11/Stage C11/…) ada di stage-racks.ts. */
 export {
   STAGE_RACK_BY_ENTITY,

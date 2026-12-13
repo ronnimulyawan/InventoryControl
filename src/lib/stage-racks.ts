@@ -1,5 +1,5 @@
 // src/lib/stage-racks.ts
-// Deteksi rak Stage untuk alur inbound dua tahap (Admin → Stage → Operator → Rak).
+// Deteksi rak Stage untuk alur inbound dua tahap (Admin → Stage → Stockkeeper → Rak).
 // Nama kanonik untuk penerimaan baru: Stage-11 (BBT) & Stage-12 (BBB).
 // Data produksi juga memakai varian "Stage C11"/"Stage C12" — keduanya diakui.
 

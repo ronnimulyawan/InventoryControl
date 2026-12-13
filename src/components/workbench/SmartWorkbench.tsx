@@ -69,7 +69,7 @@ interface InsightCard {
 
 const ROLE_CONFIG = {
   operator: {
-    label: 'Operator',
+    label: 'Stockkeeper',
     primaryColor: 'bg-blue-500',
     workTypes: ['picking', 'opname', 'inbound'] as const,
     showInsights: false,
@@ -162,7 +162,7 @@ export function SmartWorkbench() {
 
         const items: WorkItem[] = [];
 
-        // Staging inbound: barang dari Admin yang belum ditempatkan Operator ke rak
+        // Staging inbound: barang dari Admin yang belum ditempatkan Stockkeeper ke rak
         if (stagingRes.status === 'fulfilled' && stagingRes.value?.lots?.length) {
           const lots = stagingRes.value.lots;
           const totalQty =

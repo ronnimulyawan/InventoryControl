@@ -338,7 +338,7 @@ export default function UsersPage() {
     const labels = {
       'super-admin': 'Super Admin',
       'manager': 'Manager',
-      'operator': 'Operator',
+      'operator': 'Stockkeeper',
       'purchasing': 'Purchasing',
       'admin-warehouse': 'Admin Warehouse',
       'picker': 'Picker',
@@ -459,7 +459,7 @@ export default function UsersPage() {
                     <SelectValue placeholder="Pilih role" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="operator">Operator - Akses operasional (Inbound, Outbound, Opname)</SelectItem>
+                    <SelectItem value="operator">Stockkeeper - Akses operasional (Inbound, Outbound, Opname)</SelectItem>
                     <SelectItem value="admin-warehouse">Admin Warehouse - Operasional gudang (Inbound, Staging, Inventory, Outbound, Opname, Label)</SelectItem>
                     <SelectItem value="purchasing">Purchasing - Hanya modul Purchasing (PO, vendor, laporan pembelian)</SelectItem>
                     <SelectItem value="picker">Picker - Menyiapkan barang picking & generate packing list</SelectItem>
@@ -660,7 +660,7 @@ export default function UsersPage() {
                             <ChevronDown className="h-4 w-4 opacity-50" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="operator">Operator</SelectItem>
+                            <SelectItem value="operator">Stockkeeper</SelectItem>
                             <SelectItem value="admin-warehouse">Admin Warehouse</SelectItem>
                             <SelectItem value="picker">Picker</SelectItem>
                             <SelectItem value="outlet">Outlet</SelectItem>
@@ -733,7 +733,7 @@ export default function UsersPage() {
                 <li>• Akses penuh ke semua fitur</li>
                 <li>• Manajemen pengguna (tambah, hapus, ubah role)</li>
                 <li>• Konfigurasi sistem</li>
-                <li>• Semua hak Manager & Operator</li>
+                <li>• Semua hak Manager & Stockkeeper</li>
               </ul>
             </div>
             <div className="p-4 rounded-lg border border-blue-200 bg-blue-50">
@@ -745,12 +745,12 @@ export default function UsersPage() {
                 <li>• Stock Opname (verifikasi)</li>
                 <li>• Inbound & Outbound</li>
                 <li>• Label rak & QR generator</li>
-                <li>• Semua hak Operator</li>
+                <li>• Semua hak Stockkeeper</li>
               </ul>
             </div>
             <div className="p-4 rounded-lg border border-green-200 bg-green-50">
               <h4 className="font-semibold text-green-800 flex items-center gap-2">
-                <UserPlus className="h-4 w-4" /> Operator
+                <UserPlus className="h-4 w-4" /> Stockkeeper
               </h4>
               <ul className="text-sm text-green-700 mt-2 space-y-1">
                 <li>• Inbound scan (mobile)</li>

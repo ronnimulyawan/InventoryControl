@@ -259,7 +259,7 @@ export function DashboardView({ initialEntity }: DashboardViewProps) {
           {role && (
             <span className="inline-flex items-center gap-1 text-muted-foreground border-l border-border pl-2 ml-1">
               <Building2 className="h-3.5 w-3.5" />
-              Tampilan: {role === 'super-admin' ? 'Super Admin' : role === 'manager' ? 'Manager' : 'Operator'}
+              Tampilan: {role === 'super-admin' ? 'Super Admin' : role === 'manager' ? 'Manager' : 'Stockkeeper'}
             </span>
           )}
         </div>
@@ -413,7 +413,7 @@ export function DashboardView({ initialEntity }: DashboardViewProps) {
           />
         </div>
         <div className="lg:col-span-2">
-          {/* Operator-friendly summary panel */}
+          {/* Stockkeeper-friendly summary panel */}
           <Card className="h-full">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold">Ringkasan Operasional</CardTitle>

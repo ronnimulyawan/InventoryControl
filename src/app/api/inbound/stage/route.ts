@@ -25,7 +25,7 @@ function assertCanWrite(role: string | undefined): string | null {
  * Langkah 1 inbound (Admin/Super Admin): catat Surat Jalan + barang + qty +
  * entitas. Barang otomatis masuk ke rak Stage entitas tersebut
  * (BBT → Stage-11, BBB → Stage-12) TANPA tanggal kedaluwarsa — tanggal
- * kedaluwarsa diisi Operator saat penempatan ke rak tujuan.
+ * kedaluwarsa diisi Stockkeeper saat penempatan ke rak tujuan.
  */
 export async function POST(request: Request) {
   try {
