@@ -3,6 +3,8 @@
 import { useSession } from 'next-auth/react';
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { detectNativeApp } from '@/hooks/useNativeApp';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -105,6 +107,16 @@ export function SmartWorkbench() {
   const config = ROLE_CONFIG[role as keyof typeof ROLE_CONFIG] || ROLE_CONFIG.operator;
   const userName = (session?.user as any)?.name || 'User';
   const userEmail = (session?.user as any)?.email || '';
+  const router = useRouter();
+
+  // Aplikasi Android tidak menampilkan Dashboard: langsung ke Staging
+  // Inbound (pengaman bila user-agent muatan pertama belum terpasang).
+  useEffect(() => {
+    if (detectNativeApp()) {
+      router.replace('/inbound/staging');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Fetch work items and insights based on role
   useEffect(() => {

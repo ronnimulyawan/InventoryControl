@@ -5,6 +5,14 @@ import { getToken } from 'next-auth/jwt';
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Aplikasi Android (user-agent BangorInventory): Dashboard TIDAK
+  // ditampilkan — halaman utama langsung diarahkan ke Staging Inbound,
+  // menu pertama aplikasi. Berlaku juga sebelum login (callback tujuan
+  // setelah login menjadi Staging Inbound).
+  if (pathname === '/' && /BangorInventory/.test(request.headers.get('user-agent') || '')) {
+    return NextResponse.redirect(new URL('/inbound/staging', request.url));
+  }
+
   // Public paths that do not require authentication
   const isPublic = pathname === '/login' || 
                     pathname.startsWith('/api/auth') || 
