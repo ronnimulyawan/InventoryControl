@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -88,6 +89,7 @@ export default function OutboundPage() {
 }
 
 function OutboundPageContent() {
+  const router = useRouter();
   const { entity, setEntity, badge, options } = useEntity();
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [parsedLines, setParsedLines] = useState<ParsedLine[]>([]);
@@ -240,8 +242,9 @@ function OutboundPageContent() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Gagal generate packing list');
       setPackingDone(data.packingNumber);
-      setSuccess(`Packing List ${data.packingNumber} berhasil dibuat.`);
+      setSuccess(`Packing List ${data.packingNumber} berhasil dibuat. Membuka halaman Packing List...`);
       loadChecklist(checklist.pickingListNo);
+      setTimeout(() => router.push('/packing-list'), 1200);
     } catch (e: any) {
       setError(e.message || 'Gagal generate packing list');
     } finally {
