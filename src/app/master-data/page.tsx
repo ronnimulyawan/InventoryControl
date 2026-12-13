@@ -32,6 +32,7 @@ import {
   ShieldAlert,
   Package,
   Warehouse,
+  Store,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -73,7 +74,158 @@ export default function MasterDataPage() {
   const role = (session?.user as any)?.role as string | undefined;
   const isSuperAdmin = role === 'super-admin';
 
-  const [tab, setTab] = useState<'katalog' | 'rak'>('katalog');
+  const [tab, setTab] = useState<'katalog' | 'rak' | 'outlet'>('katalog');
+
+  // ---------- Outlet state ----------
+  const [outletsList, setOutletsList] = useState<
+    Array<{ id: string; namaOutlet: string; entitas: string; alamat: string; pic: string; nomorHp: string; aktif: boolean }>
+  >([]);
+  const [oLoading, setOLoading] = useState(false);
+  const [oEditId, setOEditId] = useState<string | null>(null);
+  const [oNama, setONama] = useState('');
+  const [oEntitas, setOEntitas] = useState<'BBB' | 'BBT'>('BBB');
+  const [oAlamat, setOAlamat] = useState('');
+  const [oPic, setOPic] = useState('');
+  const [oHp, setOHp] = useState('');
+  const [oSaving, setOSaving] = useState(false);
+  const [oMsg, setOMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+
+  async function loadOutlets() {
+    setOLoading(true);
+    try {
+      const res = await fetch('/api/order-outlet/outlets');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setOMsg({ type: 'error', text: data?.error || 'Gagal memuat outlet' });
+        return;
+      }
+      setOutletsList(Array.isArray(data) ? data : []);
+    } catch {
+      setOMsg({ type: 'error', text: 'Gagal memuat outlet' });
+    } finally {
+      setOLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (tab === 'outlet') loadOutlets();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  function resetOutletForm() {
+    setOEditId(null);
+    setONama('');
+    setOAlamat('');
+    setOPic('');
+    setOHp('');
+  }
+
+  async function handleSaveOutlet() {
+    if (!oNama.trim()) {
+      setOMsg({ type: 'error', text: 'Nama outlet wajib diisi.' });
+      return;
+    }
+    setOSaving(true);
+    try {
+      const res = await fetch('/api/order-outlet/outlets', {
+        method: oEditId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: oEditId || undefined,
+          namaOutlet: oNama.trim(),
+          entitas: oEntitas,
+          alamat: oAlamat.trim(),
+          pic: oPic.trim(),
+          nomorHp: oHp.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan outlet');
+      setOMsg({ type: 'success', text: 'Outlet tersimpan.' });
+      resetOutletForm();
+      loadOutlets();
+    } catch (e: any) {
+      setOMsg({ type: 'error', text: e.message || 'Gagal menyimpan outlet' });
+    } finally {
+      setOSaving(false);
+    }
+  }
+
+  async function handleDeleteOutlet(id: string, nama: string) {
+    if (!window.confirm(`Hapus/nonaktifkan outlet ${nama}?`)) return;
+    try {
+      const res = await fetch(`/api/order-outlet/outlets?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus outlet');
+      setOMsg({ type: 'success', text: data.message || 'Outlet dihapus.' });
+      loadOutlets();
+    } catch (e: any) {
+      setOMsg({ type: 'error', text: e.message || 'Gagal menghapus outlet' });
+    }
+  }
+
+  async function handleImportOutlets(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const XLSX = await import('xlsx');
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' });
+      const pick = (row: any, keys: string[]) => {
+        for (const k of Object.keys(row)) {
+          const lk = k.toLowerCase();
+          if (keys.some((kk) => lk.includes(kk))) return String(row[k] ?? '');
+        }
+        return '';
+      };
+      const mapped = rows
+        .map((r: any) => ({
+          namaOutlet: pick(r, ['nama outlet', 'nama', 'outlet']),
+          entitas: pick(r, ['entitas']),
+          alamat: pick(r, ['alamat']),
+          pic: pick(r, ['pic', 'penanggung']),
+          nomorHp: pick(r, ['hp', 'telepon', 'phone']),
+        }))
+        .filter((r) => r.namaOutlet);
+      if (!mapped.length) {
+        setOMsg({ type: 'error', text: 'Tidak ditemukan baris outlet yang valid (butuh kolom Nama Outlet & Entitas).' });
+        return;
+      }
+      const res = await fetch('/api/order-outlet/outlets/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows: mapped }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal mengimpor outlet');
+      setOMsg({
+        type: 'success',
+        text: `Import selesai: ${data.created} baru, ${data.updated} diperbarui, ${data.skipped} dilewati.${Array.isArray(data.errors) && data.errors.length ? ' ' + data.errors.slice(0, 3).join(' ') : ''}`,
+      });
+      loadOutlets();
+    } catch (err: any) {
+      setOMsg({ type: 'error', text: err.message || 'Gagal mengimpor outlet' });
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  async function downloadOutletTemplate() {
+    const XLSX = await import('xlsx');
+    const aoa = [
+      ['Nama Outlet', 'Entitas', 'Alamat', 'PIC', 'Nomor HP'],
+      ['Ciputat Cirendeu', 'BBT', 'Jl. Contoh No. 1, Tangerang Selatan', '', '08xxxxxxxxxx'],
+      ['Cibadak', 'BBB', 'Jl. Contoh No. 2, Sukabumi', '', '08xxxxxxxxxx'],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Outlet');
+    XLSX.writeFile(wb, 'Template-Outlet.xlsx');
+  }
 
   // ---------- Katalog state ----------
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -475,6 +627,13 @@ export default function MasterDataPage() {
         >
           <Warehouse className="h-4 w-4" /> Rak &amp; Lokasi
         </Button>
+        <Button
+          variant={tab === 'outlet' ? 'default' : 'outline'}
+          onClick={() => setTab('outlet')}
+          className="gap-2"
+        >
+          <Store className="h-4 w-4" /> Outlet
+        </Button>
       </div>
 
       {tab === 'katalog' ? (
@@ -613,7 +772,7 @@ export default function MasterDataPage() {
             </CardContent>
           </Card>
         </>
-      ) : (
+      ) : tab === 'rak' ? (
         <>
           {/* Rak filters + actions */}
           <Card>
@@ -757,6 +916,141 @@ export default function MasterDataPage() {
                                 <Trash2 className="h-3.5 w-3.5" /> Hapus
                               </Button>
                             </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <>
+          {/* Outlet form + import */}
+          <Card>
+            <CardContent className="pt-5 space-y-3">
+              <p className="font-semibold">{oEditId ? 'Ubah Outlet' : 'Tambah Outlet'}</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="md-o-nama">Nama Outlet *</Label>
+                  <Input id="md-o-nama" value={oNama} onChange={(e) => setONama(e.target.value)} placeholder="Cth: Ciputat Cirendeu" disabled={oSaving} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="md-o-ent">Entitas</Label>
+                  <Select value={oEntitas} onValueChange={(v) => setOEntitas(v as 'BBB' | 'BBT')} disabled={oSaving}>
+                    <SelectTrigger id="md-o-ent"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="BBB">BBB</SelectItem>
+                      <SelectItem value="BBT">BBT</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="md-o-pic">PIC</Label>
+                  <Input id="md-o-pic" value={oPic} onChange={(e) => setOPic(e.target.value)} placeholder="Nama penanggung jawab" disabled={oSaving} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="md-o-hp">Nomor HP</Label>
+                  <Input id="md-o-hp" value={oHp} onChange={(e) => setOHp(e.target.value)} placeholder="08xxxxxxxxxx" disabled={oSaving} />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="md-o-alamat">Alamat Lengkap</Label>
+                  <Input id="md-o-alamat" value={oAlamat} onChange={(e) => setOAlamat(e.target.value)} placeholder="Jalan, kota, provinsi" disabled={oSaving} />
+                </div>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                <Button onClick={handleSaveOutlet} disabled={oSaving} className="gap-2">
+                  <Save className="h-4 w-4" /> {oSaving ? 'Menyimpan...' : oEditId ? 'Simpan Perubahan' : 'Tambah Outlet'}
+                </Button>
+                {oEditId && (
+                  <Button variant="outline" onClick={resetOutletForm} disabled={oSaving}>
+                    Batal
+                  </Button>
+                )}
+              </div>
+              {oMsg && (
+                <div className={`p-3 rounded-lg border text-sm ${oMsg.type === 'error' ? 'bg-destructive/10 border-destructive/20 text-destructive' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600'}`}>
+                  {oMsg.text}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-5">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-2 flex-1 min-w-[240px]">
+                  <Label htmlFor="md-o-import">Import Outlet dari Excel</Label>
+                  <Input id="md-o-import" type="file" accept=".xlsx,.xls" onChange={handleImportOutlets} />
+                  <p className="text-xs text-muted-foreground">
+                    Kolom: Nama Outlet, Entitas (BBB/BBT), Alamat, PIC, Nomor HP. Nama+entitas yang sama akan diperbarui.
+                  </p>
+                </div>
+                <Button variant="outline" onClick={downloadOutletTemplate} className="gap-2">
+                  <Download className="h-4 w-4" /> Download Template
+                </Button>
+                <Button variant="outline" onClick={loadOutlets} disabled={oLoading} className="gap-2">
+                  <RefreshCw className={`h-4 w-4 ${oLoading ? 'animate-spin' : ''}`} /> Segarkan
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-3">
+                Akun outlet dibuat di Manajemen Pengguna (role Outlet) lalu diikat ke outlet di sini.
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* Outlets table */}
+          <Card>
+            <CardContent className="pt-4">
+              {oLoading ? (
+                <div className="flex justify-center py-14">
+                  <RefreshCw className="h-7 w-7 animate-spin text-primary" />
+                </div>
+              ) : outletsList.length === 0 ? (
+                <p className="text-center py-12 text-muted-foreground">Belum ada outlet.</p>
+              ) : (
+                <div className="overflow-x-auto max-h-[560px] overflow-y-auto rounded-lg border border-border">
+                  <Table>
+                    <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
+                      <TableRow>
+                        <TableHead>Nama Outlet</TableHead>
+                        <TableHead className="w-24 text-center">Entitas</TableHead>
+                        <TableHead>Alamat</TableHead>
+                        <TableHead>PIC</TableHead>
+                        <TableHead>Nomor HP</TableHead>
+                        <TableHead className="w-24 text-center">Status</TableHead>
+                        <TableHead className="w-28 text-right">Aksi</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {outletsList.map((o) => (
+                        <TableRow key={o.id} className="odd:bg-muted/30 hover:bg-accent/60 transition-colors">
+                          <TableCell className="text-sm font-medium">{o.namaOutlet}</TableCell>
+                          <TableCell className="text-center text-sm">{o.entitas}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground max-w-[260px] truncate" title={o.alamat}>{o.alamat || '-'}</TableCell>
+                          <TableCell className="text-sm">{o.pic || '-'}</TableCell>
+                          <TableCell className="text-sm">{o.nomorHp || '-'}</TableCell>
+                          <TableCell className="text-center text-sm">{o.aktif ? 'Aktif' : 'Nonaktif'}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setOEditId(o.id);
+                                setONama(o.namaOutlet);
+                                setOEntitas(o.entitas === 'BBT' ? 'BBT' : 'BBB');
+                                setOAlamat(o.alamat);
+                                setOPic(o.pic);
+                                setOHp(o.nomorHp);
+                              }}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => handleDeleteOutlet(o.id, o.namaOutlet)}>
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))}

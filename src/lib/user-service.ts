@@ -12,6 +12,8 @@ export interface UserRecord {
   nip?: string;
   /** Foto profil sebagai data URL gambar terkompresi. */
   avatarUrl?: string;
+  /** Outlet terikat untuk role 'outlet' (kolom users.outlet_id). */
+  outletId?: string | null;
 }
 
 export const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'majestap93@gmail.com';
@@ -27,6 +29,7 @@ interface RawUserRow {
   createdBy: string;
   nip: string;
   avatarUrl: string;
+  outletId: string | null;
 }
 
 /**
@@ -63,11 +66,14 @@ export async function ensureUsersSheet(): Promise<void> {
 
 async function getAllUsersInternal(): Promise<RawUserRow[]> {
   const baseCols = 'email, password_hash, name, role, created_at';
-  // Coba sertakan kolom profil (nip, avatar_url); bila migrasi kolom profil
-  // belum dijalankan, PostgREST menolak select — ulangi tanpa kolom itu.
+  // Coba sertakan kolom profil (nip, avatar_url, outlet_id) secara bertahap;
+  // bila kolom belum ada (migrasi belum dijalankan), turun ke select dasar.
   let result = await supabaseAdmin
     .from('users')
-    .select(`${baseCols}, nip, avatar_url`);
+    .select(`${baseCols}, nip, avatar_url, outlet_id`);
+  if (result.error) {
+    result = await supabaseAdmin.from('users').select(`${baseCols}, nip, avatar_url`);
+  }
   if (result.error) {
     result = await supabaseAdmin.from('users').select(baseCols);
   }
@@ -85,6 +91,7 @@ async function getAllUsersInternal(): Promise<RawUserRow[]> {
     createdBy: 'system',
     nip: String(r.nip || '').trim(),
     avatarUrl: String(r.avatar_url || ''),
+    outletId: r.outlet_id ? String(r.outlet_id) : null,
   }));
 }
 
@@ -102,6 +109,7 @@ export async function getUsers(): Promise<UserRecord[]> {
     createdBy: u.createdBy,
     nip: u.nip || '',
     avatarUrl: u.avatarUrl || '',
+    outletId: u.outletId || null,
   }));
 }
 
@@ -145,6 +153,8 @@ export async function createUser(data: {
   name: string;
   role: AppRole;
   createdBy: string;
+  /** Outlet terikat (wajib untuk role 'outlet'). */
+  outletId?: string | null;
 }): Promise<{ success: boolean; message?: string }> {
   await ensureSuperAdmin();
   const cleanEmail = data.email.toLowerCase().trim();
@@ -160,13 +170,21 @@ export async function createUser(data: {
 
   const hash = await bcrypt.hash(data.password, 10);
 
-  const { error } = await supabaseAdmin.from('users').insert({
+  const payload: Record<string, unknown> = {
     email: cleanEmail,
     password_hash: hash,
     name: data.name.trim(),
     role: data.role,
     entity: null,
-  });
+  };
+  if (data.outletId) payload.outlet_id = data.outletId;
+  let { error } = await supabaseAdmin.from('users').insert(payload);
+  if (error && data.outletId) {
+    // Kolom outlet_id belum ada (migrasi belum dijalankan) — buat akun tanpa ikatan outlet.
+    delete payload.outlet_id;
+    const retry = await supabaseAdmin.from('users').insert(payload);
+    error = retry.error;
+  }
 
   if (error) return { success: false, message: error.message };
 

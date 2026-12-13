@@ -33,6 +33,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import { ENTITY_COLORS, PT_PATTERNS } from '@/lib/constants';
 import { useEntity } from '@/hooks/useEntity';
+import { useSearchParams } from 'next/navigation';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { Suspense } from 'react';
@@ -69,6 +70,7 @@ interface ConfirmedResult {
   roDate: string;
   ledgerEntries: number;
   allocations: AllocationResult[];
+  doNumber?: string;
 }
 
 interface Toast {
@@ -110,6 +112,15 @@ function OutboundPageContent() {
   // Confirmed picking list state
   const [confirmed, setConfirmed] = useState<ConfirmedResult | null>(null);
 
+  // DO dari Request Order (?do=...) + checklist picker
+  const searchParams = useSearchParams();
+  const [doContext, setDoContext] = useState('');
+  const [checklist, setChecklist] = useState<any>(null);
+  const [checkLoading, setCheckLoading] = useState(false);
+  const [packingBusy, setPackingBusy] = useState(false);
+  const [packingDone, setPackingDone] = useState<string | null>(null);
+  const [pickingLoadInput, setPickingLoadInput] = useState('');
+
   // Toast notifications
   const addToast = (type: 'success' | 'error', message: string) => {
     const id = Date.now().toString();
@@ -121,6 +132,122 @@ function OutboundPageContent() {
   const removeToast = (id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   };
+
+  // Prefill dari Request Order (?do=DO-...) + muat checklist awal (?picking=PL-...)
+  useEffect(() => {
+    const pickingParam = searchParams.get('picking');
+    if (pickingParam) {
+      setPickingLoadInput(pickingParam);
+      loadChecklist(pickingParam);
+    }
+    const doNum = searchParams.get('do');
+    if (!doNum) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/order-outlet/orders/${encodeURIComponent(doNum)}`);
+        if (!res.ok) {
+          setError('DO tidak ditemukan atau tidak dapat dimuat.');
+          return;
+        }
+        const d = await res.json();
+        setDoContext(d.doNumber);
+        if (d.entitas === 'BBB' || d.entitas === 'BBT') {
+          setEntity(d.entitas);
+          setDetectedEntity(d.entitas);
+        }
+        setRoNumber(d.doNumber);
+        setRoCustomer(d.outletNama || '');
+        setRoBranch(d.outletNama || '');
+        setParsedLines(
+          (d.items || []).map((it: any, i: number) => ({
+            index: i,
+            skuName: it.skuName,
+            qtyOrdered: it.qtyOrder,
+            matched: true,
+            matchConfidence: it.skuId ? 100 : 80,
+            matchedSkuId: it.skuId || undefined,
+            suggestion: it.skuName,
+          }))
+        );
+        setSuccess(`DO ${d.doNumber} untuk ${d.outletNama} dimuat — lanjutkan Alokasikan FEFO lalu Konfirmasi.`);
+      } catch {
+        setError('Gagal memuat DO untuk picking.');
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function loadChecklist(pickingListNo: string) {
+    if (!pickingListNo.trim()) return;
+    setCheckLoading(true);
+    try {
+      const res = await fetch(
+        `/api/outbound/picking/${encodeURIComponent(pickingListNo.trim())}/check`
+      );
+      if (redirectToLoginIfUnauthorized(res)) return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat checklist picking');
+      setChecklist(data);
+      setPackingDone(null);
+    } catch (e: any) {
+      setError(e.message || 'Gagal memuat checklist picking');
+    } finally {
+      setCheckLoading(false);
+    }
+  }
+
+  async function toggleCheck(itemId: string, picked: boolean) {
+    if (!checklist) return;
+    try {
+      const res = await fetch(
+        `/api/outbound/picking/${encodeURIComponent(checklist.pickingListNo)}/check`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemId, picked }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan centang');
+      setChecklist(data);
+    } catch (e: any) {
+      setError(e.message || 'Gagal menyimpan centang');
+    }
+  }
+
+  async function handleGeneratePacking() {
+    if (!checklist) return;
+    const pickedCount = checklist.items.filter((i: any) => i.picked).length;
+    if (pickedCount === 0) {
+      setError('Centang dulu item yang sudah berhasil disiapkan.');
+      return;
+    }
+    if (
+      pickedCount < checklist.items.length &&
+      !window.confirm(
+        `${pickedCount} dari ${checklist.items.length} item dicentang. Item yang belum dicentang TIDAK masuk packing list. Lanjutkan generate?`
+      )
+    ) {
+      return;
+    }
+    setPackingBusy(true);
+    try {
+      const res = await fetch('/api/packing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pickingListNo: checklist.pickingListNo }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal generate packing list');
+      setPackingDone(data.packingNumber);
+      setSuccess(`Packing List ${data.packingNumber} berhasil dibuat.`);
+      loadChecklist(checklist.pickingListNo);
+    } catch (e: any) {
+      setError(e.message || 'Gagal generate packing list');
+    } finally {
+      setPackingBusy(false);
+    }
+  }
 
   // Entity detection from PDF text
   function detectEntityFromPdf(text: string): 'BBB' | 'BBT' | null {
@@ -382,6 +509,7 @@ function OutboundPageContent() {
           branch: roBranch.trim(),
           roDate,
           entitas: ent,
+          doNumber: doContext || undefined,
         }),
       });
       
@@ -397,9 +525,11 @@ function OutboundPageContent() {
         roDate: data.roDate,
         ledgerEntries: data.ledgerEntries,
         allocations,
+        doNumber: doContext || undefined,
       });
 
       setRoDialogOpen(false);
+      loadChecklist(data.pickingListNo);
       const msg = `Outbound dikonfirmasi! Picking List #${data.pickingListNo} untuk RO ${data.roNumber} dibuat.`;
       setSuccess(msg);
       addToast('success', msg);
@@ -518,6 +648,99 @@ function OutboundPageContent() {
           </div>
         ))}
       </div>
+
+      {/* Checklist Picker: muat picking list yang sudah dibuat admin */}
+      <Card>
+        <CardContent className="p-4 flex gap-2 flex-wrap items-end">
+          <div className="space-y-1 flex-1 min-w-[220px]">
+            <Label className="text-xs">Checklist Picker — Nomor Picking List</Label>
+            <Input
+              placeholder="PL-261213-123456"
+              value={pickingLoadInput}
+              onChange={(e) => setPickingLoadInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && loadChecklist(pickingLoadInput)}
+            />
+          </div>
+          <Button onClick={() => loadChecklist(pickingLoadInput)} disabled={checkLoading} className="gap-1.5">
+            {checkLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Muat Checklist
+          </Button>
+        </CardContent>
+      </Card>
+
+      {checklist && (
+        <Card className="border-primary/30">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center justify-between flex-wrap gap-2">
+              <span>Checklist Picker — <span className="font-mono">{checklist.pickingListNo}</span></span>
+              <span className="text-sm font-normal text-muted-foreground">
+                {checklist.items.filter((i: any) => i.picked).length} dari {checklist.items.length} item disiapkan
+              </span>
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {checklist.outletNama
+                ? `Outlet: ${checklist.outletNama}`
+                : checklist.customer
+                  ? `Customer: ${checklist.customer}`
+                  : 'Picking umum'}
+              {checklist.doNumber ? ` • DO ${checklist.doNumber}` : ''} • Status picking: {checklist.headerStatus}
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-center">Sudah Disiapkan</TableHead>
+                    <TableHead>Seq</TableHead>
+                    <TableHead>Rak</TableHead>
+                    <TableHead>SKU</TableHead>
+                    <TableHead className="text-right">Qty Pick</TableHead>
+                    <TableHead>Kedaluwarsa</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {checklist.items.map((item: any) => (
+                    <TableRow key={item.itemId} className={item.picked ? 'bg-emerald-500/10' : ''}>
+                      <TableCell className="text-center">
+                        <input
+                          type="checkbox"
+                          className="h-5 w-5 accent-primary cursor-pointer"
+                          checked={!!item.picked}
+                          disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
+                          onChange={(e) => toggleCheck(item.itemId, e.target.checked)}
+                          aria-label={`Tandai ${item.skuName} sudah disiapkan`}
+                        />
+                      </TableCell>
+                      <TableCell className="font-mono">{item.sequence || '-'}</TableCell>
+                      <TableCell className="font-medium">{item.rackId}</TableCell>
+                      <TableCell>
+                        {item.skuName} <span className="text-muted-foreground text-xs">({item.satuan})</span>
+                      </TableCell>
+                      <TableCell className="text-right font-bold">{item.qtyAllocated}</TableCell>
+                      <TableCell>{item.expiredDate || '-'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            {packingDone && (
+              <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 text-sm">
+                <CheckCircle2 className="h-4 w-4" />
+                Packing List {packingDone} berhasil dibuat.
+                <a href="/packing-list" className="underline font-medium">Buka Packing List</a>
+              </div>
+            )}
+            <Button
+              onClick={handleGeneratePacking}
+              disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
+              className="gap-2 font-semibold"
+            >
+              {packingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              {checklist.headerStatus === 'CONFIRMED' ? 'Packing List Sudah Dibuat' : 'Generate Packing List'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Confirmed Result View */}
       {confirmed ? (

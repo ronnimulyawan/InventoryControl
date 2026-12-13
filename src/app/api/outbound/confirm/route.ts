@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getLedger, getWarehouse, appendLedgerEntry, createPickingList } from '@/lib/google-sheets';
+import { updateDoStatus } from '@/lib/order-outlet';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
     const branch = body.branch?.trim() || '';
     const roDate = body.roDate?.trim() || new Date().toISOString().slice(0, 10);
     const entitas = body.entitas as 'BBB' | 'BBT' | undefined;
+    const doNumber = String(body.doNumber || '').trim().toUpperCase();
 
     if (!allocations.length) {
       return NextResponse.json({ error: 'Tidak ada alokasi untuk dikonfirmasi' }, { status: 400 });
@@ -222,8 +224,19 @@ export async function POST(request: Request) {
       branch,
       roDate,
       entitas,
+      doNumber: doNumber || undefined,
+      outletNama: doNumber ? (customer || branch || undefined) : undefined,
       allocations,
     });
+
+    // DO dari Order Outlet: tandai sudah diproses (picking dibuat).
+    if (doNumber) {
+      try {
+        await updateDoStatus(doNumber, 'DIPROSES');
+      } catch {
+        // best effort — picking list tetap terbit
+      }
+    }
 
     return NextResponse.json({
       success: true,

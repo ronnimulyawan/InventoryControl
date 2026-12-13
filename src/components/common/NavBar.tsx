@@ -42,6 +42,7 @@ import {
   BookOpen,
   Box,
   Camera,
+  PackagePlus,
   ShoppingCart,
   PackageCheck,
 } from 'lucide-react';
@@ -69,6 +70,8 @@ const ROLE_BADGE: Record<string, string> = {
   operator: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
   purchasing: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
   'admin-warehouse': 'bg-teal-500/20 text-teal-300 border-teal-500/40',
+  picker: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+  outlet: 'bg-pink-500/20 text-pink-300 border-pink-500/40',
 };
 
 /** Light entity text colors — legible on the navy sidebar. */
@@ -105,7 +108,7 @@ const navSections: NavSection[] = [
     icon: LayoutDashboard,
     collapsedLabel: 'Utama',
     items: [
-      { href: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
+      { href: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'picker'] },
       { 
         href: '/replenishment', 
         icon: AlertTriangle, 
@@ -113,6 +116,15 @@ const navSections: NavSection[] = [
         roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'],
         badge: 'PRIORITAS' // Visual indicator for urgent stock alerts
       },
+    ],
+  },
+  {
+    key: 'order-outlet',
+    label: 'Order Outlet',
+    icon: PackagePlus,
+    collapsedLabel: 'Order',
+    items: [
+      { href: '/order-outlet', icon: PackagePlus, label: 'Order Outlet', roles: ['outlet', 'super-admin'] },
     ],
   },
   {
@@ -132,10 +144,12 @@ const navSections: NavSection[] = [
     items: [
       { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'admin-warehouse'] },
       { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
-      { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
-      { href: '/outbound', icon: Package, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse'] },
+      { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'picker'] },
+      { href: '/outbound', icon: Package, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker'] },
       { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
       { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
+      { href: '/request-order', icon: ClipboardList, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse'] },
+      { href: '/packing-list', icon: PackageCheck, label: 'Packing List', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
       { href: '/labels', icon: QrCode, label: 'Label Rak & QR', roles: ['super-admin', 'manager', 'admin-warehouse'] },
     ],
   },
@@ -233,7 +247,7 @@ export function NavBar() {
   // (Utama, Analisis & Laporan, Pengaturan) tertutup.
   useEffect(() => {
     const initialState: Record<string, boolean> = {};
-    filteredSections.forEach((s) => (initialState[s.key] = s.key === 'operasional' || s.key === 'purchasing'));
+    filteredSections.forEach((s) => (initialState[s.key] = s.key === 'operasional' || s.key === 'purchasing' || s.key === 'order-outlet'));
     setOpenSections(initialState);
   }, [role]);
 
@@ -258,7 +272,7 @@ export function NavBar() {
     { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
   ];
 
-  // Role Purchasing di aplikasi: menu bawah hanya Purchasing + Lainnya.
+  // Menu bawah aplikasi per role: Purchasing & Outlet ringkas, Picker fokus picking.
   const nativeItemsForRole =
     role === 'purchasing'
       ? [
@@ -269,7 +283,22 @@ export function NavBar() {
             active: pathname.startsWith('/purchasing'),
           },
         ]
-      : nativeBottomItems;
+      : role === 'outlet'
+        ? [
+            {
+              href: '/order-outlet',
+              icon: PackagePlus,
+              label: 'Order',
+              active: pathname.startsWith('/order-outlet'),
+            },
+          ]
+        : role === 'picker'
+          ? [
+              { href: '/outbound', icon: Package, label: 'Picking', active: pathname.startsWith('/outbound') },
+              { href: '/packing-list', icon: PackageCheck, label: 'Packing', active: pathname.startsWith('/packing-list') },
+              { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
+            ]
+          : nativeBottomItems;
 
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
@@ -770,7 +799,7 @@ export function NavBar() {
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         aria-label="Navigasi bawah aplikasi"
       >
-        <div className={cn('grid', isNativeApp && role === 'purchasing' ? 'grid-cols-2' : 'grid-cols-5')}>
+        <div className={cn('grid', isNativeApp && (role === 'purchasing' || role === 'outlet') ? 'grid-cols-2' : isNativeApp && role === 'picker' ? 'grid-cols-4' : 'grid-cols-5')}>
           {(isNativeApp ? nativeItemsForRole : bottomNavItems).map((item) => (
             <Link
               key={item.href}
@@ -830,7 +859,7 @@ export function NavBar() {
               </button>
             </div>
             <div className="space-y-1">
-              {role !== 'operator' && role !== 'purchasing' && (
+              {['super-admin', 'manager', 'admin-warehouse'].includes(role || '') && (
                 <>
                   <Link
                     href="/reports"

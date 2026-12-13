@@ -82,6 +82,7 @@ export async function POST(request: Request) {
       name: name.trim(),
       role,
       createdBy: session.user.email,
+      outletId: body?.outletId ? String(body.outletId) : null,
     });
 
     if (!result.success) {

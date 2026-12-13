@@ -1971,6 +1971,7 @@ export async function submitInbound(data: {
 // ============================================================================
 
 export interface PickingListRow {
+  itemId: string;
   pickingListNo: string;
   roNumber: string;
   customer: string;
@@ -1979,6 +1980,7 @@ export interface PickingListRow {
   rackId: string;
   skuName: string;
   qtyPick: number;
+  qtyPicked: number;
   expiredDate: string;
   zone: string;
   sequence: number;
@@ -1997,6 +1999,9 @@ export async function createPickingList(header: {
   branch: string;
   roDate: string;
   entitas: 'BBB' | 'BBT';
+  /** Nomor DO dari Order Outlet (opsional) + nama outlet tujuan. */
+  doNumber?: string;
+  outletNama?: string;
   allocations: Array<{
     rackId: string;
     skuName: string;
@@ -2020,6 +2025,8 @@ export async function createPickingList(header: {
       row.customer = header.customer || '';
       row.branch = header.branch || '';
       row.ro_date = header.roDate ? header.roDate.slice(0, 10) : null;
+      if (header.doNumber) row.do_number = header.doNumber;
+      if (header.outletNama) row.outlet_nama = header.outletNama;
     }
     const { data: pl, error } = await supabaseAdmin
       .from('picking_list')
@@ -2105,6 +2112,7 @@ export async function getPickingListRows(pickingListNo?: string): Promise<Pickin
   const rows: PickingListRow[] = sortedItems.map((it: any, idx: number) => {
     const h = headerMap.get(it.picking_list_id) as any;
     return {
+      itemId: _str(it.id),
       pickingListNo: _str(h?.picking_list_no),
       roNumber: _str(h?.ro_number),
       customer: _str(h?.customer),
@@ -2113,6 +2121,7 @@ export async function getPickingListRows(pickingListNo?: string): Promise<Pickin
       rackId: _str(it.rack_id),
       skuName: _str(it.sku_name),
       qtyPick: _num(it.qty_allocated),
+      qtyPicked: _num(it.qty_picked),
       expiredDate: toDateOnly(it.expired_date),
       zone: _str(it.zone),
       sequence:

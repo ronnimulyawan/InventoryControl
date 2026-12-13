@@ -1,0 +1,302 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  PackageCheck,
+  Loader2,
+  AlertTriangle,
+  Download,
+  Printer,
+  FileSpreadsheet,
+  Send,
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import type { PackingList } from '@/lib/order-outlet';
+
+const STATUS_PILL: Record<string, string> = {
+  SIAP_KIRIM: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+  TERKIRIM: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+};
+
+export default function PackingListClient() {
+  const [list, setList] = useState<PackingList[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<PackingList | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/packing?limit=200');
+      const json = await res.json().catch(() => null);
+      if (!res.ok) setError(json?.error || 'Gagal memuat packing list.');
+      else setList(Array.isArray(json) ? json : []);
+    } catch {
+      setError('Gagal memuat packing list.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function markShipped(packing: PackingList) {
+    try {
+      const res = await fetch(`/api/packing/${encodeURIComponent(packing.packingNumber)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'TERKIRIM' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui status');
+      setSelected(data);
+      load();
+    } catch (e: any) {
+      setError(e.message || 'Gagal memperbarui status');
+    }
+  }
+
+  function downloadExcel(p: PackingList) {
+    const aoa: any[][] = [
+      ['PACKING LIST', p.packingNumber],
+      ['Nomor DO', p.doNumber],
+      ['Picking List', p.pickingListNo],
+      ['Outlet', p.outletNama],
+      ['Entitas', p.entitas],
+      ['Dipacking Oleh', p.dibuatOleh],
+      ['Status', p.status],
+      [],
+      ['No', 'Nama Barang', 'Qty Dipacking', 'Satuan', 'Rak Asal', 'Tanggal Kedaluwarsa'],
+      ...p.items.map((it, i) => [i + 1, it.skuName, it.qtyPicked, it.satuan, it.rackId, it.expiredDate]),
+      [],
+      ['TOTAL', '', p.totalQty],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, p.packingNumber);
+    XLSX.writeFile(wb, `${p.packingNumber}.xlsx`);
+  }
+
+  function handlePrint(p: PackingList) {
+    setSelected(p);
+    setDetailOpen(false);
+    setTimeout(() => window.print(), 350);
+  }
+
+  return (
+    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #packing-print-area,
+          #packing-print-area * {
+            visibility: visible;
+          }
+          #packing-print-area {
+            position: absolute;
+            inset: 0;
+            display: block !important;
+          }
+        }
+      `}</style>
+
+      <div className="print:hidden">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <PackageCheck className="h-6 w-6 text-primary" /> Packing List
+          </h1>
+        </div>
+
+        {error && (
+          <div className="mt-4 flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg text-sm">
+            <AlertTriangle className="h-4 w-4 flex-shrink-0" /> {error}
+          </div>
+        )}
+
+        <Card className="mt-4">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Daftar Packing List</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="flex justify-center py-12"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
+            ) : list.length === 0 ? (
+              <div className="text-center py-12 text-sm text-muted-foreground">
+                Belum ada packing list. Packing list terbit setelah Picker mencentang item picking lalu menekan Generate Packing List.
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[640px] overflow-y-auto">
+                <Table>
+                  <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
+                    <TableRow>
+                      <TableHead>Nomor Packing</TableHead>
+                      <TableHead>DO</TableHead>
+                      <TableHead>Picking List</TableHead>
+                      <TableHead>Outlet</TableHead>
+                      <TableHead className="text-right">Total Qty</TableHead>
+                      <TableHead>Picker</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Aksi</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.map((p) => (
+                      <TableRow key={p.id} className="hover:bg-accent/50">
+                        <TableCell className="font-mono font-semibold">{p.packingNumber}</TableCell>
+                        <TableCell className="font-mono">{p.doNumber || '-'}</TableCell>
+                        <TableCell className="font-mono">{p.pickingListNo}</TableCell>
+                        <TableCell className="font-medium">{p.outletNama} <span className="text-muted-foreground">({p.entitas})</span></TableCell>
+                        <TableCell className="text-right">{p.totalQty.toLocaleString('id-ID')}</TableCell>
+                        <TableCell>{p.dibuatOleh || '-'}</TableCell>
+                        <TableCell>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${STATUS_PILL[p.status] || STATUS_PILL.SIAP_KIRIM}`}>
+                            {p.status.replace(/_/g, ' ')}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right whitespace-nowrap">
+                          <Button size="sm" variant="outline" onClick={() => { setSelected(p); setDetailOpen(true); }}>
+                            Detail
+                          </Button>{' '}
+                          {p.status === 'SIAP_KIRIM' && (
+                            <Button size="sm" onClick={() => markShipped(p)} className="gap-1">
+                              <Send className="h-3.5 w-3.5" /> Terkirim
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="sm:max-w-[720px] max-h-[90vh] overflow-y-auto print:hidden">
+          <DialogHeader>
+            <DialogTitle className="font-mono">{selected?.packingNumber}</DialogTitle>
+            <DialogDescription>
+              DO {selected?.doNumber || '-'} • Picking {selected?.pickingListNo} • {selected?.outletNama} ({selected?.entitas})
+            </DialogDescription>
+          </DialogHeader>
+          {selected && (
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Nama Barang</TableHead>
+                <TableHead className="text-right">Qty Dipacking</TableHead>
+                <TableHead>Satuan</TableHead>
+                <TableHead>Rak Asal</TableHead>
+                <TableHead>Kedaluwarsa</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {selected.items.map((it, i) => (
+                  <TableRow key={`${it.skuName}-${it.rackId}-${i}`}>
+                    <TableCell className="font-medium">{it.skuName}</TableCell>
+                    <TableCell className="text-right">{it.qtyPicked.toLocaleString('id-ID')}</TableCell>
+                    <TableCell>{it.satuan}</TableCell>
+                    <TableCell>{it.rackId}</TableCell>
+                    <TableCell>{it.expiredDate || '-'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <div className="text-right font-bold">
+            Total: {selected?.totalQty.toLocaleString('id-ID')} unit
+          </div>
+          <DialogFooter className="gap-2 flex-wrap">
+            {selected && (
+              <>
+                <Button variant="outline" onClick={() => downloadExcel(selected)} className="gap-1.5">
+                  <FileSpreadsheet className="h-4 w-4" /> Download Excel
+                </Button>
+                <Button variant="outline" onClick={() => handlePrint(selected)} className="gap-1.5">
+                  <Printer className="h-4 w-4" /> Cetak / Simpan PDF
+                </Button>
+                {selected.status === 'SIAP_KIRIM' && (
+                  <Button onClick={() => markShipped(selected)} className="gap-1.5">
+                    <Send className="h-4 w-4" /> Tandai Terkirim
+                  </Button>
+                )}
+              </>
+            )}
+            <Button variant="outline" onClick={() => setDetailOpen(false)}>Tutup</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Area cetak packing list */}
+      {selected && (
+        <div id="packing-print-area" className="hidden print:block bg-white text-black p-8">
+          <div style={{ borderBottom: '3px solid #222', paddingBottom: 12, marginBottom: 16 }}>
+            <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>PACKING LIST</h1>
+            <p style={{ margin: '4px 0 0', fontSize: 13 }}>
+              Nomor: <strong>{selected.packingNumber}</strong> • DO: {selected.doNumber || '-'} • Picking: {selected.pickingListNo}
+            </p>
+          </div>
+          <div style={{ fontSize: 13, marginBottom: 16 }}>
+            <p style={{ margin: 0, fontWeight: 700 }}>Outlet Tujuan:</p>
+            <p style={{ margin: '2px 0' }}>{selected.outletNama} ({selected.entitas})</p>
+            <p style={{ margin: 0 }}>Dipacking oleh: {selected.dibuatOleh || '-'} • Status: {selected.status.replace(/_/g, ' ')}</p>
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th style={{ border: '1px solid #444', padding: 6, textAlign: 'left' }}>No</th>
+                <th style={{ border: '1px solid #444', padding: 6, textAlign: 'left' }}>Nama Barang</th>
+                <th style={{ border: '1px solid #444', padding: 6, textAlign: 'right' }}>Qty Dipacking</th>
+                <th style={{ border: '1px solid #444', padding: 6, textAlign: 'left' }}>Satuan</th>
+                <th style={{ border: '1px solid #444', padding: 6, textAlign: 'left' }}>Rak Asal</th>
+                <th style={{ border: '1px solid #444', padding: 6, textAlign: 'left' }}>Kedaluwarsa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selected.items.map((it, i) => (
+                <tr key={i}>
+                  <td style={{ border: '1px solid #444', padding: 6 }}>{i + 1}</td>
+                  <td style={{ border: '1px solid #444', padding: 6 }}>{it.skuName}</td>
+                  <td style={{ border: '1px solid #444', padding: 6, textAlign: 'right' }}>{it.qtyPicked.toLocaleString('id-ID')}</td>
+                  <td style={{ border: '1px solid #444', padding: 6 }}>{it.satuan}</td>
+                  <td style={{ border: '1px solid #444', padding: 6 }}>{it.rackId}</td>
+                  <td style={{ border: '1px solid #444', padding: 6 }}>{it.expiredDate || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ textAlign: 'right', fontWeight: 700, fontSize: 14 }}>
+            Total: {selected.totalQty.toLocaleString('id-ID')} unit
+          </p>
+          <div style={{ marginTop: 40, fontSize: 13, display: 'flex', justifyContent: 'space-between' }}>
+            <div>
+              <p style={{ margin: 0 }}>Dipacking oleh,</p>
+              <p style={{ marginTop: 56, marginBottom: 0 }}>({selected.dibuatOleh || 'Picker'})</p>
+            </div>
+            <div>
+              <p style={{ margin: 0 }}>Diterima Outlet,</p>
+              <p style={{ marginTop: 56, marginBottom: 0 }}>( ______________________ )</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

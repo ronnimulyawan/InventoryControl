@@ -77,6 +77,74 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Role Outlet: hanya Order Outlet (+ profilnya sendiri).
+  if (role === 'outlet') {
+    if (pathname === '/') {
+      return NextResponse.redirect(new URL('/order-outlet', request.url));
+    }
+    const allowed =
+      pathname.startsWith('/order-outlet') ||
+      pathname.startsWith('/api/order-outlet') ||
+      pathname.startsWith('/api/profile') ||
+      pathname.startsWith('/api/auth');
+    if (!allowed) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Forbidden: akun Outlet hanya dapat membuka Order Outlet' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL('/order-outlet', request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Role Picker: picking list, packing list, dan inventory (lihat).
+  if (role === 'picker') {
+    if (pathname === '/' && isNativeApp) {
+      return NextResponse.redirect(new URL('/outbound', request.url));
+    }
+    const allowed =
+      pathname === '/' ||
+      pathname.startsWith('/outbound') ||
+      pathname.startsWith('/packing-list') ||
+      pathname.startsWith('/inventory') ||
+      pathname.startsWith('/api/outbound') ||
+      pathname.startsWith('/api/packing') ||
+      pathname.startsWith('/api/inventory') ||
+      pathname.startsWith('/api/profile') ||
+      pathname.startsWith('/api/auth');
+    if (!allowed) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Forbidden: akun Picker hanya dapat membuka Picking & Packing List' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL('/outbound', request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Order Outlet hanya untuk Outlet & Super Admin.
+  if (pathname.startsWith('/order-outlet') && role !== 'super-admin') {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+  // Request Order: admin gudang.
+  if (
+    pathname.startsWith('/request-order') &&
+    !['super-admin', 'manager', 'admin-warehouse'].includes(role)
+  ) {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+  // Packing List: picker & tim gudang.
+  if (
+    pathname.startsWith('/packing-list') &&
+    !['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'].includes(role)
+  ) {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+
   // Modul Purchasing hanya untuk Super Admin & Purchasing.
   if (pathname.startsWith('/purchasing') && role !== 'super-admin') {
     return NextResponse.redirect(new URL('/', request.url));

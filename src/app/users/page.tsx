@@ -72,6 +72,10 @@ export default function UsersPage() {
   const [newPassword, setNewPassword] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<AppRole>('operator');
+  const [newOutletId, setNewOutletId] = useState('');
+  const [outletOptions, setOutletOptions] = useState<
+    Array<{ id: string; namaOutlet: string; entitas: string; aktif: boolean }>
+  >([]);
   const [addLoading, setAddLoading] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -139,9 +143,23 @@ export default function UsersPage() {
   }, [session, status, router, fetchUsers]);
 
   // Handle add user
+  useEffect(() => {
+    if (!addDialogOpen) return;
+    fetch('/api/order-outlet/outlets')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => {
+        if (Array.isArray(d)) setOutletOptions(d);
+      })
+      .catch(() => {});
+  }, [addDialogOpen]);
+
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddError(null);
+    if (newRole === 'outlet' && !newOutletId) {
+      setAddError('Pilih outlet untuk akun Outlet terlebih dahulu.');
+      return;
+    }
     setAddLoading(true);
 
     try {
@@ -153,6 +171,7 @@ export default function UsersPage() {
           password: newPassword,
           name: newName.trim(),
           role: newRole,
+          outletId: newRole === 'outlet' ? newOutletId || null : null,
         }),
       });
 
@@ -165,6 +184,7 @@ export default function UsersPage() {
       setNewPassword('');
       setNewName('');
       setNewRole('operator');
+      setNewOutletId('');
       fetchUsers();
     } catch (error) {
       setAddError(error instanceof Error ? error.message : 'Gagal membuat pengguna');
@@ -312,6 +332,8 @@ export default function UsersPage() {
       'operator': 'bg-green-100 text-green-800 border-green-200',
       'purchasing': 'bg-orange-100 text-orange-800 border-orange-200',
       'admin-warehouse': 'bg-teal-100 text-teal-800 border-teal-200',
+      'picker': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+      'outlet': 'bg-pink-100 text-pink-800 border-pink-200',
     };
     const labels = {
       'super-admin': 'Super Admin',
@@ -319,6 +341,8 @@ export default function UsersPage() {
       'operator': 'Operator',
       'purchasing': 'Purchasing',
       'admin-warehouse': 'Admin Warehouse',
+      'picker': 'Picker',
+      'outlet': 'Outlet',
     };
     return (
       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${badges[role as keyof typeof badges] || badges.operator}`}>
@@ -438,11 +462,33 @@ export default function UsersPage() {
                     <SelectItem value="operator">Operator - Akses operasional (Inbound, Outbound, Opname)</SelectItem>
                     <SelectItem value="admin-warehouse">Admin Warehouse - Operasional gudang (Inbound, Staging, Inventory, Outbound, Opname, Label)</SelectItem>
                     <SelectItem value="purchasing">Purchasing - Hanya modul Purchasing (PO, vendor, laporan pembelian)</SelectItem>
+                    <SelectItem value="picker">Picker - Menyiapkan barang picking & generate packing list</SelectItem>
+                    <SelectItem value="outlet">Outlet - Hanya Order Outlet sesuai outletnya</SelectItem>
                     <SelectItem value="manager">Manager - Akses manajemen + laporan</SelectItem>
                     <SelectItem value="super-admin">Super Admin - Akses penuh termasuk manajemen pengguna</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+
+              {newRole === 'outlet' && (
+                <div className="space-y-2">
+                  <Label htmlFor="new-outlet">Outlet (untuk akun Outlet) <span className="text-destructive">*</span></Label>
+                  <Select value={newOutletId} onValueChange={setNewOutletId} disabled={addLoading}>
+                    <SelectTrigger id="new-outlet">
+                      <SelectValue placeholder="Pilih outlet akun ini" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {outletOptions
+                        .filter((o) => o.aktif)
+                        .map((o) => (
+                          <SelectItem key={o.id} value={o.id}>
+                            {o.namaOutlet} ({o.entitas})
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               {addError && (
                 <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
@@ -616,6 +662,8 @@ export default function UsersPage() {
                           <SelectContent>
                             <SelectItem value="operator">Operator</SelectItem>
                             <SelectItem value="admin-warehouse">Admin Warehouse</SelectItem>
+                            <SelectItem value="picker">Picker</SelectItem>
+                            <SelectItem value="outlet">Outlet</SelectItem>
                             <SelectItem value="purchasing">Purchasing</SelectItem>
                             <SelectItem value="manager">Manager</SelectItem>
                             <SelectItem value="super-admin">Super Admin</SelectItem>

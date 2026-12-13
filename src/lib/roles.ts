@@ -7,6 +7,8 @@ export const APP_ROLES = [
   'operator',
   'purchasing',
   'admin-warehouse',
+  'picker',
+  'outlet',
 ] as const;
 
 export type AppRole = (typeof APP_ROLES)[number];
@@ -17,6 +19,8 @@ export const ROLE_LABELS_ID: Record<string, string> = {
   operator: 'Operator',
   purchasing: 'Purchasing',
   'admin-warehouse': 'Admin Warehouse',
+  picker: 'Picker',
+  outlet: 'Outlet',
 };
 
 export function isAppRole(v: unknown): v is AppRole {
