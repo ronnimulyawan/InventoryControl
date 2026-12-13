@@ -73,30 +73,15 @@ export default function MenuSettingsClient() {
   const role = (session?.user as any)?.role as string | undefined;
   const isSuperAdmin = role === 'super-admin';
 
-  const [custom, setCustom] = useState<MenuCustomization | null>(null);
+  const [custom, setCustom] = useState<MenuCustomization>(() => loadCustomization());
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setCustom(loadCustomization());
-  }, []);
 
   if (role !== undefined && !isSuperAdmin) {
     return (
       <div className="p-6">
         <p className="text-muted-foreground">Hanya Super Admin yang dapat membuka halaman ini.</p>
-      </div>
-    );
-  }
-
-  if (!custom) {
-    return (
-      <div className="p-6">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          Memuat pengaturan menu...
-        </div>
       </div>
     );
   }
@@ -145,12 +130,13 @@ export default function MenuSettingsClient() {
   function handleSave() {
     setSaving(true);
     setError(null);
+    setSaved(false);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(custom));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    } catch {
-      setError('Gagal menyimpan pengaturan.');
+    } catch (e) {
+      setError('Gagal menyimpan pengaturan. Browser mungkin menolak penyimpanan lokal.');
     } finally {
       setSaving(false);
     }
