@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -71,7 +70,6 @@ function loadCustomization(): MenuCustomization {
 
 export default function MenuSettingsClient() {
   const { data: session } = useSession();
-  const router = useRouter();
   const role = (session?.user as any)?.role as string | undefined;
   const isSuperAdmin = role === 'super-admin';
 
@@ -81,21 +79,23 @@ export default function MenuSettingsClient() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (role !== undefined && !isSuperAdmin) {
-      router.push('/');
-    }
-  }, [role, isSuperAdmin, router]);
-
-  useEffect(() => {
     setCustom(loadCustomization());
   }, []);
 
-  if (!isSuperAdmin || !custom) {
+  if (role !== undefined && !isSuperAdmin) {
+    return (
+      <div className="p-6">
+        <p className="text-muted-foreground">Hanya Super Admin yang dapat membuka halaman ini.</p>
+      </div>
+    );
+  }
+
+  if (!custom) {
     return (
       <div className="p-6">
         <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
-          Memuat...
+          Memuat pengaturan menu...
         </div>
       </div>
     );
@@ -169,13 +169,24 @@ export default function MenuSettingsClient() {
 
   return (
     <div className="p-6 space-y-6 max-w-[900px] mx-auto">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <Settings2 className="h-6 w-6 text-primary" /> Pengaturan Menu
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Ganti nama menu dan ubah susunan menu sidebar. Perubahan berlaku untuk browser ini setelah disimpan.
-        </p>
+      <div className="flex items-center justify-between flex-wrap gap-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10 py-2 -mx-2 px-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <Settings2 className="h-6 w-6 text-primary" /> Pengaturan Menu
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Ganti nama menu dan ubah susunan menu sidebar. Perubahan berlaku untuk browser ini setelah disimpan.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={handleSave} disabled={saving} className="gap-2">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Simpan Pengaturan
+          </Button>
+          <Button variant="outline" onClick={handleReset} className="gap-2">
+            <RotateCcw className="h-4 w-4" /> Reset ke Default
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -277,16 +288,6 @@ export default function MenuSettingsClient() {
             </CardContent>
           </Card>
         ))}
-      </div>
-
-      <div className="flex gap-2">
-        <Button onClick={handleSave} disabled={saving} className="gap-2">
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Simpan Pengaturan
-        </Button>
-        <Button variant="outline" onClick={handleReset} className="gap-2">
-          <RotateCcw className="h-4 w-4" /> Reset ke Default
-        </Button>
       </div>
     </div>
   );
