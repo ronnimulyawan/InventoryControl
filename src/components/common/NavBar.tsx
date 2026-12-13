@@ -171,6 +171,7 @@ const navSections: NavSection[] = [
     collapsedLabel: 'Setelan',
     items: [
       { href: '/calculator-settings', icon: SlidersHorizontal, label: 'Pengaturan Kalkulator', roles: ['super-admin', 'manager'] },
+      { href: '/menu-settings', icon: Settings2, label: 'Pengaturan Menu', roles: ['super-admin'] },
       { href: '/master-data', icon: Database, label: 'Master Data', roles: ['super-admin'] },
       { href: '/rack-settings', icon: Settings2, label: 'Pengaturan Rak', roles: ['super-admin', 'manager', 'admin-warehouse'] },
       { href: '/product-detail', icon: PackageSearch, label: 'Info Product', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
@@ -235,13 +236,47 @@ export function NavBar() {
   const [profMsg, setProfMsg] = useState<string | null>(null);
   const [myAvatar, setMyAvatar] = useState('');
 
-  // Filter sections and items by role
-  const filteredSections = navSections
+  // Filter sections and items by role + apply menu customization (labels & order)
+  const menuCustom = (() => {
+    try {
+      const raw = localStorage.getItem('menuCustomization');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return null;
+  })();
+
+  let filteredSections = navSections
     .map((section) => ({
       ...section,
+      label: menuCustom?.sectionLabels?.[section.key] || section.label,
       items: section.items.filter((item) => !role || item.roles.includes(role)),
     }))
     .filter((section) => section.items.length > 0);
+
+  if (menuCustom) {
+    // Apply item labels & order within each section
+    filteredSections = filteredSections.map((section) => {
+      const order: string[] | undefined = menuCustom.itemOrders?.[section.key];
+      let items = section.items.map((item) => ({
+        ...item,
+        label: menuCustom.itemLabels?.[item.href] || item.label,
+      }));
+      if (order && order.length) {
+        const byHref = new Map(items.map((i) => [i.href, i]));
+        const ordered = order.map((h: string) => byHref.get(h)).filter(Boolean) as typeof items;
+        const missing = items.filter((i) => !order.includes(i.href));
+        items = [...ordered, ...missing];
+      }
+      return { ...section, items };
+    });
+    // Apply section order
+    if (Array.isArray(menuCustom.sectionOrder) && menuCustom.sectionOrder.length) {
+      const byKey = new Map(filteredSections.map((s) => [s.key, s]));
+      const ordered = menuCustom.sectionOrder.map((k: string) => byKey.get(k)).filter(Boolean) as typeof filteredSections;
+      const missing = filteredSections.filter((s) => !menuCustom.sectionOrder.includes(s.key));
+      filteredSections = [...ordered, ...missing];
+    }
+  }
 
   // Default saat aplikasi dibuka: grup Operasional Gudang terbuka; grup lain
   // (Utama, Analisis & Laporan, Pengaturan) tertutup.
