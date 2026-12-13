@@ -119,15 +119,6 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    key: 'order-outlet',
-    label: 'Order Outlet',
-    icon: PackagePlus,
-    collapsedLabel: 'Order',
-    items: [
-      { href: '/order-outlet', icon: PackagePlus, label: 'Order Outlet', roles: ['outlet', 'super-admin'] },
-    ],
-  },
-  {
     key: 'purchasing',
     label: 'Purchasing',
     icon: ShoppingCart,
@@ -151,6 +142,15 @@ const navSections: NavSection[] = [
       { href: '/request-order', icon: ClipboardList, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse'] },
       { href: '/packing-list', icon: PackageCheck, label: 'Packing List', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
       { href: '/labels', icon: QrCode, label: 'Label Rak & QR', roles: ['super-admin', 'manager', 'admin-warehouse'] },
+    ],
+  },
+  {
+    key: 'order-outlet',
+    label: 'Order Outlet',
+    icon: PackagePlus,
+    collapsedLabel: 'Order',
+    items: [
+      { href: '/order-outlet', icon: PackagePlus, label: 'Order Outlet', roles: ['outlet', 'super-admin'] },
     ],
   },
   {
