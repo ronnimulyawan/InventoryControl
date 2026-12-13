@@ -190,10 +190,13 @@ export function NavBar() {
       if (userMenuRef.current && !userMenuRef.current.contains(target)) {
         setUserMenuOpen(false);
       }
-      if (entityMenuRef.current && !entityMenuRef.current.contains(target)) {
-        setEntityMenuOpen(false);
-      }
-      if (nativeEntityRef.current && !nativeEntityRef.current.contains(target)) {
+      // Menu entitas ada di dua tempat (sidebar & header aplikasi). Tutup
+      // HANYA bila klik benar-benar di luar keduanya — menutup saat
+      // mousedown pada opsi membuat tombol opsi ter-unmount sebelum
+      // kliknya terekam, sehingga pilihan entitas tidak pernah diterapkan.
+      const inEntityMenu =
+        entityMenuRef.current?.contains(target) || nativeEntityRef.current?.contains(target);
+      if (!inEntityMenu) {
         setEntityMenuOpen(false);
       }
     }
@@ -406,6 +409,11 @@ export function NavBar() {
                 {options.map((opt) => (
                   <button
                     key={opt.value}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setEntity(opt.value);
+                      setEntityMenuOpen(false);
+                    }}
                     onClick={(e) => {
                       e.stopPropagation();
                       setEntity(opt.value);

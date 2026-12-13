@@ -22,16 +22,24 @@ export function useEntity(): {
     if (ent === 'BBB' || ent === 'BBT' || ent === 'ALL') {
       setEntityState(ent);
     } else {
-      // Default from localStorage or BBB
-      const saved = localStorage.getItem('selectedEntity') as Entity | null;
-      setEntityState(saved || 'BBB');
+      // Default dari localStorage atau BBB. WebView aplikasi bisa menolak
+      // akses storage — jangan sampai itu membatalkan perubahan entitas.
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem('selectedEntity');
+      } catch {
+        saved = null;
+      }
+      setEntityState(saved === 'BBT' || saved === 'ALL' ? saved : 'BBB');
     }
   }, [searchParams]);
 
   const setEntity = (newEntity: Entity) => {
     setEntityState(newEntity);
-    if (typeof window !== 'undefined') {
+    try {
       localStorage.setItem('selectedEntity', newEntity);
+    } catch {
+      // Storage tidak tersedia (mis. WebView) — URL tetap diperbarui di bawah.
     }
     const params = new URLSearchParams(searchParams.toString());
     if (newEntity === 'ALL') {
