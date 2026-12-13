@@ -41,6 +41,7 @@ import {
   Target,
   BookOpen,
   Box,
+  Camera,
   PackageCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -48,6 +49,10 @@ import { useState, useRef, useEffect } from 'react';
 import { useEntity } from '@/hooks/useEntity';
 import { useSidebar } from '@/components/common/SidebarContext';
 import { ENTITY_OPTIONS, ENTITY_COLORS } from '@/lib/constants';
+import { useNativeApp } from '@/hooks/useNativeApp';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 const ROLE_LABELS: Record<string, string> = {
   'super-admin': 'Super Admin',
@@ -163,6 +168,7 @@ export function NavBar() {
 
   const userMenuRef = useRef<HTMLDivElement>(null);
   const entityMenuRef = useRef<HTMLDivElement>(null);
+  const nativeEntityRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -171,6 +177,9 @@ export function NavBar() {
         setUserMenuOpen(false);
       }
       if (entityMenuRef.current && !entityMenuRef.current.contains(target)) {
+        setEntityMenuOpen(false);
+      }
+      if (nativeEntityRef.current && !nativeEntityRef.current.contains(target)) {
         setEntityMenuOpen(false);
       }
     }
@@ -183,18 +192,17 @@ export function NavBar() {
     setMobileOpen(false);
   }, [pathname]);
 
-  // Tandai mode aplikasi native (Android/Capacitor) agar CSS .native-app berlaku.
-  useEffect(() => {
-    try {
-      const ua = navigator.userAgent || '';
-      const cap = (window as any).Capacitor;
-      if (/BangorInventory/.test(ua) || cap?.getPlatform?.()) {
-        document.documentElement.classList.add('native-app');
-      }
-    } catch {
-      // abaikan — deteksi gagal berarti tetap mode web biasa
-    }
-  }, []);
+  // Mode aplikasi native Android: header & navigasi bawah disederhanakan,
+  // tombol file Export/Import disembunyikan (CSS .native-app).
+  const isNativeApp = useNativeApp();
+  const [lainnyaOpen, setLainnyaOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profName, setProfName] = useState('');
+  const [profNip, setProfNip] = useState('');
+  const [profAvatar, setProfAvatar] = useState('');
+  const [profSaving, setProfSaving] = useState(false);
+  const [profMsg, setProfMsg] = useState<string | null>(null);
+  const [myAvatar, setMyAvatar] = useState('');
 
   // Filter sections and items by role
   const filteredSections = navSections
@@ -224,6 +232,15 @@ export function NavBar() {
     { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
   ];
 
+  // Menu bawah minimal untuk aplikasi Android (Stock Keeper/Checker/Inbound):
+  // Staging Inbound, Inventory, Outbound, Stock Opname, Lainnya.
+  const nativeBottomItems = [
+    { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound/staging') },
+    { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
+    { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
+    { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
+  ];
+
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
     section.items.some((item) => pathname === item.href);
@@ -235,9 +252,153 @@ export function NavBar() {
     }
   };
 
+  // ---- Profil Pengguna (Nama, Jabatan, NIP, Foto) --------------------------
+  async function loadMyProfile() {
+    try {
+      const res = await fetch('/api/profile');
+      if (!res.ok) return;
+      const p = await res.json();
+      setProfName(p.name || '');
+      setProfNip(p.nip || '');
+      setProfAvatar(p.avatarUrl || '');
+      setMyAvatar(p.avatarUrl || '');
+    } catch {
+      // abaikan — modal tetap tampil dengan data sesi
+    }
+  }
+
+  useEffect(() => {
+    if (session?.user) loadMyProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.email]);
+
+  function compressPhoto(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const max = 256;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          reject(new Error('canvas'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('image'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProfMsg(null);
+    try {
+      setProfAvatar(await compressPhoto(file));
+    } catch {
+      setProfMsg('Gagal membaca foto. Coba gambar lain.');
+    }
+  }
+
+  async function handleProfileSave() {
+    setProfSaving(true);
+    setProfMsg(null);
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: profName.trim(),
+          nip: profNip.trim(),
+          avatarUrl: profAvatar,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan profil');
+      setMyAvatar(profAvatar);
+      setProfMsg('Profil tersimpan dan terlihat oleh semua pengguna.');
+    } catch (e: any) {
+      setProfMsg(e.message || 'Gagal menyimpan profil');
+    } finally {
+      setProfSaving(false);
+    }
+  }
+
   return (
     <>
-      {/* Mobile Top Header */}
+      {/* Mobile Top Header — aplikasi Android: hanya tombol pengubah entitas
+          (tanpa tombol menu, logo, dan nama aplikasi) */}
+      {isNativeApp ? (
+        <header
+          className="lg:hidden fixed top-0 inset-x-0 z-40 bg-sidebar text-sidebar-foreground border-b border-sidebar-border shadow-sm"
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        >
+          <div className="relative flex items-center justify-between px-4 h-16" ref={nativeEntityRef}>
+            <button
+              onClick={() => setEntityMenuOpen(!entityMenuOpen)}
+              className={cn(
+                'flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-semibold',
+                ENTITY_COLORS[entity].bg,
+                ENTITY_COLORS[entity].border
+              )}
+              aria-label="Ubah entitas"
+            >
+              <Globe className={cn('h-4 w-4', ENTITY_TEXT_LIGHT[entity])} />
+              <span className={ENTITY_TEXT_LIGHT[entity]}>{activeEntity.label}</span>
+              <ChevronDown className={cn('h-4 w-4 transition-transform text-sidebar-foreground/60', entityMenuOpen && 'rotate-180')} />
+            </button>
+            <button
+              onClick={() => setEntityMenuOpen(!entityMenuOpen)}
+              className={cn(
+                'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border',
+                ENTITY_COLORS[entity].bg,
+                ENTITY_TEXT_LIGHT[entity],
+                ENTITY_COLORS[entity].border
+              )}
+              aria-label="Entitas aktif"
+            >
+              <span className={cn('inline-block h-2 w-2 rounded-full', entity === 'BBB' ? 'bg-amber-500' : entity === 'BBT' ? 'bg-sky-500' : 'bg-purple-500')} />
+              <span>{activeEntity.short}</span>
+            </button>
+            {entityMenuOpen && (
+              <div className="absolute left-3 right-3 top-full mt-2 z-50 rounded-xl bg-popover text-popover-foreground shadow-xl border border-border overflow-hidden p-1">
+                <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                  Pilih Entitas Gudang
+                </div>
+                {options.map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEntity(opt.value);
+                      setEntityMenuOpen(false);
+                    }}
+                    className={cn(
+                      'w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-lg font-medium text-left transition-colors hover:bg-muted',
+                      entity === opt.value && 'bg-primary/10 text-primary font-semibold'
+                    )}
+                  >
+                    <span className={cn('inline-block h-2.5 w-2.5 rounded-full', opt.value === 'BBB' ? 'bg-amber-500' : opt.value === 'BBT' ? 'bg-sky-500' : 'bg-purple-500')} />
+                    <span className="flex-1 truncate">{opt.label}</span>
+                    {entity === opt.value && <span className="text-primary font-bold">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </header>
+      ) : (
       <header className="lg:hidden fixed top-0 inset-x-0 z-40 flex items-center justify-between bg-sidebar text-sidebar-foreground border-b border-sidebar-border px-4 h-16 shadow-sm" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="flex items-center gap-3">
           <button
@@ -273,6 +434,7 @@ export function NavBar() {
           </button>
         </div>
       </header>
+      )}
 
       {/* Mobile Backdrop */}
       {mobileOpen && (
@@ -508,9 +670,17 @@ export function NavBar() {
                 collapsed && 'justify-center'
               )}
             >
-              <div className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold flex-shrink-0 shadow-sm">
-                {session.user.email?.[0]?.toUpperCase() || 'U'}
-              </div>
+              {myAvatar ? (
+                <img
+                  src={myAvatar}
+                  alt="Foto profil"
+                  className="h-9 w-9 rounded-full object-cover flex-shrink-0 shadow-sm"
+                />
+              ) : (
+                <div className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold flex-shrink-0 shadow-sm">
+                  {session.user.email?.[0]?.toUpperCase() || 'U'}
+                </div>
+              )}
               {!collapsed && (
                 <div className="flex flex-col truncate flex-1">
                   <span className="text-xs font-semibold text-sidebar-foreground truncate">{session.user.email}</span>
@@ -534,6 +704,18 @@ export function NavBar() {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
+                    setUserMenuOpen(false);
+                    setProfileOpen(true);
+                    loadMyProfile();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2.5 text-xs hover:bg-muted rounded-lg font-medium transition-colors mt-1"
+                >
+                  <UserCircle2 className="h-4 w-4" />
+                  <span>Profil Saya</span>
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
                     signOut({ callbackUrl: '/login' });
                   }}
                   className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-destructive hover:bg-destructive/10 rounded-lg font-medium transition-colors mt-1"
@@ -554,7 +736,7 @@ export function NavBar() {
         aria-label="Navigasi bawah aplikasi"
       >
         <div className="grid grid-cols-5">
-          {bottomNavItems.map((item) => (
+          {(isNativeApp ? nativeBottomItems : bottomNavItems).map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -567,17 +749,168 @@ export function NavBar() {
               <span>{item.label}</span>
             </Link>
           ))}
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 text-[10px] font-medium text-sidebar-foreground/60 active:text-sidebar-accent-foreground transition-colors"
-            aria-label="Buka menu lengkap"
-          >
-            <Menu className="h-[22px] w-[22px]" />
-            <span>Menu</span>
-          </button>
+          {isNativeApp ? (
+            <button
+              type="button"
+              onClick={() => setLainnyaOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 text-[10px] font-medium text-sidebar-foreground/60 active:text-sidebar-accent-foreground transition-colors"
+              aria-label="Menu lainnya"
+            >
+              <Menu className="h-[22px] w-[22px]" />
+              <span>Lainnya</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] py-1.5 text-[10px] font-medium text-sidebar-foreground/60 active:text-sidebar-accent-foreground transition-colors"
+              aria-label="Buka menu lengkap"
+            >
+              <Menu className="h-[22px] w-[22px]" />
+              <span>Menu</span>
+            </button>
+          )}
         </div>
       </nav>
+
+      {/* Sheet "Lainnya" — aplikasi Android */}
+      {isNativeApp && lainnyaOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            className="absolute inset-0 bg-background/70 backdrop-blur-sm"
+            onClick={() => setLainnyaOpen(false)}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-sidebar text-sidebar-foreground border-t border-sidebar-border p-4 shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="font-bold">Lainnya</h2>
+              <button
+                onClick={() => setLainnyaOpen(false)}
+                className="p-2 rounded-lg hover:bg-sidebar-accent transition-colors"
+                aria-label="Tutup menu lainnya"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-1">
+              {role !== 'operator' && (
+                <>
+                  <Link
+                    href="/reports"
+                    onClick={() => setLainnyaOpen(false)}
+                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-sidebar-accent transition-colors font-medium"
+                  >
+                    <FileText className="h-5 w-5" /> Report
+                  </Link>
+                  <Link
+                    href="/calculator"
+                    onClick={() => setLainnyaOpen(false)}
+                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-sidebar-accent transition-colors font-medium"
+                  >
+                    <Calculator className="h-5 w-5" /> Kalkulator Persediaan
+                  </Link>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setLainnyaOpen(false);
+                  setProfileOpen(true);
+                  loadMyProfile();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-sidebar-accent transition-colors font-medium text-left"
+              >
+                <UserCircle2 className="h-5 w-5" /> Profile Pengguna
+              </button>
+              <button
+                type="button"
+                onClick={() => signOut({ callbackUrl: '/login' })}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-destructive/10 text-destructive transition-colors font-medium text-left"
+              >
+                <LogOut className="h-5 w-5" /> Logout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Profil Pengguna: Nama, Jabatan, NIP, Foto */}
+      <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Profil Pengguna</DialogTitle>
+            <DialogDescription>
+              Nama, NIP, dan foto tampil untuk semua pengguna. Jabatan mengikuti role akun Anda.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex flex-col items-center gap-2">
+              {profAvatar ? (
+                <img
+                  src={profAvatar}
+                  alt="Foto profil"
+                  className="h-24 w-24 rounded-full object-cover border border-border shadow-sm"
+                />
+              ) : (
+                <div className="h-24 w-24 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-3xl font-bold shadow-sm">
+                  {(profName || session?.user?.email || 'U')[0].toUpperCase()}
+                </div>
+              )}
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-input bg-background text-sm font-medium cursor-pointer hover:bg-accent transition-colors">
+                <Camera className="h-4 w-4" /> Ubah Foto
+                <input type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+              </label>
+              {profAvatar && (
+                <button
+                  type="button"
+                  onClick={() => setProfAvatar('')}
+                  className="text-xs text-destructive hover:underline"
+                >
+                  Hapus foto
+                </button>
+              )}
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="prof-name" className="text-sm font-medium">Nama</label>
+              <Input
+                id="prof-name"
+                value={profName}
+                onChange={(e) => setProfName(e.target.value)}
+                placeholder="Nama lengkap"
+                maxLength={100}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Jabatan</label>
+              <Input value={ROLE_LABELS[role || 'operator'] || role || 'Operator'} disabled />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="prof-nip" className="text-sm font-medium">NIP</label>
+              <Input
+                id="prof-nip"
+                value={profNip}
+                onChange={(e) => setProfNip(e.target.value)}
+                placeholder="Nomor induk pegawai"
+                maxLength={50}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">{session?.user?.email}</p>
+          </div>
+          {profMsg && (
+            <div className="p-3 rounded-lg border border-border bg-muted/40 text-sm">{profMsg}</div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setProfileOpen(false)} disabled={profSaving}>
+              Batal
+            </Button>
+            <Button type="button" onClick={handleProfileSave} disabled={profSaving}>
+              {profSaving ? 'Menyimpan...' : 'Simpan Profil'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

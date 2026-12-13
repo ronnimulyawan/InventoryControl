@@ -474,7 +474,7 @@ function StockOpnamePageContent() {
                 )}
                 Cari
               </Button>
-              <Button size="sm" onClick={handleExportHistory} disabled={histRows.length === 0}>
+              <Button data-file-action size="sm" onClick={handleExportHistory} disabled={histRows.length === 0}>
                 <Download className="mr-2 h-4 w-4" /> Download Excel
               </Button>
             </div>

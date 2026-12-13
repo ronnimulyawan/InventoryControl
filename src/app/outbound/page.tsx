@@ -528,7 +528,7 @@ function OutboundPageContent() {
                 <CheckCircle2 className="h-5 w-5" /> Picking List Berhasil Dibuat
               </span>
               <div className="flex gap-2">
-                <Button onClick={handleExportExcel} className="bg-emerald-600 hover:bg-emerald-700">
+                <Button data-file-action onClick={handleExportExcel} className="bg-emerald-600 hover:bg-emerald-700">
                   <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
                 </Button>
                 <Button variant="outline" onClick={() => window.print()}>

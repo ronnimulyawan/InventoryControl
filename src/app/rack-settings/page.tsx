@@ -304,6 +304,7 @@ export default function RackSettingsPage() {
           {isSuperAdmin && (
           <Button
             variant="outline"
+            data-file-action
             onClick={() => {
               setImportOpen(true);
               setImportFile(null);
@@ -317,6 +318,7 @@ export default function RackSettingsPage() {
           )}
           <Button
             variant="outline"
+            data-file-action
             onClick={handleExportRacks}
             className="items-center justify-center gap-2"
           >

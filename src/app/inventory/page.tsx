@@ -289,6 +289,7 @@ function InventoryContent() {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
+            data-file-action
             onClick={handleExport}
             className="items-center justify-center gap-2"
           >
@@ -297,6 +298,7 @@ function InventoryContent() {
           {isSuperAdmin && (
           <Button
             variant="outline"
+            data-file-action
             onClick={() => {
               setImportDialogOpen(true);
               setImportFile(null);

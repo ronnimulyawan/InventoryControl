@@ -7,6 +7,10 @@ export interface UserRecord {
   role: 'super-admin' | 'manager' | 'operator';
   createdAt: string;
   createdBy: string;
+  /** Nomor induk pegawai (bila sudah diisi pengguna). */
+  nip?: string;
+  /** Foto profil sebagai data URL gambar terkompresi. */
+  avatarUrl?: string;
 }
 
 export const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'majestap93@gmail.com';
@@ -20,6 +24,8 @@ interface RawUserRow {
   role: 'super-admin' | 'manager' | 'operator';
   createdAt: string;
   createdBy: string;
+  nip: string;
+  avatarUrl: string;
 }
 
 /**
@@ -55,9 +61,16 @@ export async function ensureUsersSheet(): Promise<void> {
 }
 
 async function getAllUsersInternal(): Promise<RawUserRow[]> {
-  const { data, error } = await supabaseAdmin
+  const baseCols = 'email, password_hash, name, role, created_at';
+  // Coba sertakan kolom profil (nip, avatar_url); bila migrasi kolom profil
+  // belum dijalankan, PostgREST menolak select — ulangi tanpa kolom itu.
+  let result = await supabaseAdmin
     .from('users')
-    .select('email, password_hash, name, role, created_at');
+    .select(`${baseCols}, nip, avatar_url`);
+  if (result.error) {
+    result = await supabaseAdmin.from('users').select(baseCols);
+  }
+  const { data, error } = result;
   if (error) {
     console.error('Error reading users:', error.message);
     return [];
@@ -69,6 +82,8 @@ async function getAllUsersInternal(): Promise<RawUserRow[]> {
     role: (String(r.role || 'operator').trim() as any) || 'operator',
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
     createdBy: 'system',
+    nip: String(r.nip || '').trim(),
+    avatarUrl: String(r.avatar_url || ''),
   }));
 }
 
@@ -84,6 +99,8 @@ export async function getUsers(): Promise<UserRecord[]> {
     role: u.role,
     createdAt: u.createdAt,
     createdBy: u.createdBy,
+    nip: u.nip || '',
+    avatarUrl: u.avatarUrl || '',
   }));
 }
 
@@ -210,6 +227,51 @@ export async function updateUserPassword(
     .select('email');
   if (error) return { success: false, message: error.message };
   if (!data || data.length === 0) {
+    return { success: false, message: 'Pengguna tidak ditemukan.' };
+  }
+  return { success: true };
+}
+
+/**
+ * Updates the signed-in user's own profile (name, NIP, avatar photo).
+ * Bila kolom profil (nip/avatar_url) belum ada karena migrasi belum
+ * dijalankan, pembaruan nama tetap disimpan dan sisanya dilaporkan.
+ */
+export async function updateOwnProfile(
+  email: string,
+  patch: { name?: string; nip?: string; avatarUrl?: string }
+): Promise<{ success: boolean; message?: string }> {
+  const cleanEmail = email.toLowerCase().trim();
+  const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.name !== undefined) payload.name = patch.name;
+  if (patch.nip !== undefined) payload.nip = patch.nip;
+  if (patch.avatarUrl !== undefined) payload.avatar_url = patch.avatarUrl;
+
+  let result = await supabaseAdmin
+    .from('users')
+    .update(payload)
+    .ilike('email', cleanEmail)
+    .select('email');
+  if (result.error && ('nip' in payload || 'avatar_url' in payload)) {
+    // Kolom profil belum tersedia — simpan sebisa mungkin (nama saja).
+    const fallback: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.name !== undefined) fallback.name = patch.name;
+    const retry = await supabaseAdmin
+      .from('users')
+      .update(fallback)
+      .ilike('email', cleanEmail)
+      .select('email');
+    if (!retry.error && retry.data && retry.data.length > 0) {
+      return {
+        success: false,
+        message:
+          'Nama tersimpan, tetapi NIP/foto belum bisa disimpan. Jalankan migrasi 20261213010000_user_profile_columns.sql di Supabase SQL Editor terlebih dahulu.',
+      };
+    }
+    result = retry;
+  }
+  if (result.error) return { success: false, message: result.error.message };
+  if (!result.data || result.data.length === 0) {
     return { success: false, message: 'Pengguna tidak ditemukan.' };
   }
   return { success: true };

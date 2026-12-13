@@ -199,7 +199,7 @@ export function ReplenishmentPageContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting || items.length === 0}>
+          <Button variant="outline" size="sm" data-file-action onClick={handleExport} disabled={exporting || items.length === 0}>
             <Download className="h-4 w-4 mr-2" />
             {exporting ? 'Mengekspor...' : 'Export Excel'}
           </Button>

@@ -149,3 +149,8 @@
 .native-app textarea {
   font-size: 16px; /* mencegah auto-zoom saat fokus input */
 }
+/* Tombol Export/Import file disembunyikan di aplikasi Android — tim
+   Stock Keeper/Checker/Inbound tidak memakainya (tetap ada di web). */
+.native-app [data-file-action] {
+  display: none !important;
+}

@@ -578,7 +578,7 @@ export function ReportsPageContent() {
           </span>
           <Button
             variant="outline"
-            onClick={handleExportAll}
+            data-file-action onClick={handleExportAll}
             disabled={exporting || !data}
           >
             <FileSpreadsheet className="mr-2 h-4 w-4" /> Export All Excel
@@ -644,7 +644,7 @@ export function ReportsPageContent() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => handleExportTab('valuation')}
+                data-file-action onClick={() => handleExportTab('valuation')}
                 disabled={exporting || valuation.length === 0}
               >
                 <Download className="h-4 w-4 mr-2" /> Export Excel
@@ -772,7 +772,7 @@ export function ReportsPageContent() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => handleExportTab('slowMoving')}
+                data-file-action onClick={() => handleExportTab('slowMoving')}
                 disabled={exporting || slowMoving.length === 0}
               >
                 <Download className="h-4 w-4 mr-2" /> Export Excel
@@ -876,7 +876,7 @@ export function ReportsPageContent() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => handleExportTab('velocity')}
+                data-file-action onClick={() => handleExportTab('velocity')}
                 disabled={exporting || velocity.length === 0}
               >
                 <Download className="h-4 w-4 mr-2" /> Export Excel

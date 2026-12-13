@@ -261,7 +261,7 @@ function InventoryCalculatorPageContent() {
           >
             <Globe className="h-3 w-3 mr-1" /> {entityLabel}
           </span>
-          <Button onClick={handleExport} disabled={loading || displayed.length === 0}>
+          <Button data-file-action onClick={handleExport} disabled={loading || displayed.length === 0}>
             <Download className="mr-2 h-4 w-4" /> Export Excel
           </Button>
         </div>

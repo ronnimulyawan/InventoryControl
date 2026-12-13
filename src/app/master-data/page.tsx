@@ -519,6 +519,7 @@ export default function MasterDataPage() {
                   </Button>
                   <Button
                     variant="outline"
+                    data-file-action
                     onClick={() => {
                       setCatImportOpen(true);
                       setCatImportFile(null);
@@ -529,7 +530,7 @@ export default function MasterDataPage() {
                   >
                     <Upload className="h-4 w-4" /> Import Excel
                   </Button>
-                  <Button variant="outline" onClick={handleExportCatalog} className="gap-2">
+                  <Button data-file-action variant="outline" onClick={handleExportCatalog} className="gap-2">
                     <Download className="h-4 w-4" /> Download Excel
                   </Button>
                   <Button variant="outline" onClick={fetchCatalog} className="gap-2">
@@ -654,7 +655,7 @@ export default function MasterDataPage() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => window.open(`/api/rack-settings/export?ent=${rackEntFilter}`, '_blank')}
+                    data-file-action onClick={() => window.open(`/api/rack-settings/export?ent=${rackEntFilter}`, '_blank')}
                     className="gap-2"
                   >
                     <Download className="h-4 w-4" /> Download Excel
