@@ -5,7 +5,7 @@ import { getPackingDetail, setPackingStatus } from '@/lib/order-outlet';
 export const dynamic = 'force-dynamic';
 
 const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'];
-const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker'];
+const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'];
 
 async function gate(roles: string[]) {
   const session = await auth();

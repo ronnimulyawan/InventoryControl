@@ -5,7 +5,7 @@ import { getPackingLists, createPackingFromPicking } from '@/lib/order-outlet';
 export const dynamic = 'force-dynamic';
 
 const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'];
-const CREATE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker'];
+const CREATE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'];
 
 async function gate(roles: string[]) {
   const session = await auth();

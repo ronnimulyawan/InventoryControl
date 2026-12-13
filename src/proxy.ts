@@ -133,7 +133,7 @@ export async function proxy(request: NextRequest) {
   // Request Order: admin gudang.
   if (
     pathname.startsWith('/request-order') &&
-    !['super-admin', 'manager', 'admin-warehouse'].includes(role)
+    !['super-admin', 'manager', 'admin-warehouse', 'operator'].includes(role)
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }
