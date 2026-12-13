@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLedger, STAGE_RACK_IDS } from '@/lib/db';
+import { getLedger, getWarehouse, stageEntityForRack } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +10,11 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   try {
-    const ledger = await getLedger();
-    const stageSet = new Set(STAGE_RACK_IDS.map((s) => s.toLowerCase()));
+    const [ledger, warehouse] = await Promise.all([getLedger(), getWarehouse()]);
+    // Entitas rak Stage mengikuti master rak (bukan tag entitas entri lama).
+    const entitasByRack = new Map(
+      warehouse.map((w) => [w.rackId.trim().toLowerCase(), w.entitas])
+    );
 
     interface StagedLot {
       skuName: string;
@@ -24,13 +27,15 @@ export async function GET() {
     const map = new Map<string, StagedLot & { sjSet: Set<string> }>();
 
     for (const e of ledger) {
-      if (!stageSet.has(e.rackId.toLowerCase())) continue;
-      const key = `${e.skuName.trim().toLowerCase()}|${e.entitas}|${e.rackId.toLowerCase()}`;
+      if (!stageEntityForRack(e.rackId)) continue;
+      const entitas =
+        entitasByRack.get(e.rackId.trim().toLowerCase()) || e.entitas || stageEntityForRack(e.rackId);
+      const key = `${e.skuName.trim().toLowerCase()}|${entitas}|${e.rackId.trim().toLowerCase()}`;
       let lot = map.get(key);
       if (!lot) {
         lot = {
           skuName: e.skuName,
-          entitas: e.entitas,
+          entitas: entitas as string,
           stageRackId: e.rackId,
           qty: 0,
           sjNumbers: [],

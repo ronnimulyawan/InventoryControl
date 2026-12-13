@@ -35,7 +35,9 @@ interface StagedLot {
   lastInboundAt: string;
 }
 
-const STAGE_IDS = ['stage-11', 'stage-12'];
+// Semua varian nama rak Stage (Stage-11, Stage C11, dst.) tidak boleh
+// menjadi rak tujuan penempatan.
+const STAGE_RACK_RE = /^stage\s*-?\s*c?\s*(11|12)$/i;
 
 export default function StagingPage() {
   const [lots, setLots] = useState<StagedLot[]>([]);
@@ -86,7 +88,7 @@ export default function StagingPage() {
       const racks: string[] = (json.racks || [])
         .filter(
           (r: any) =>
-            r.status === 'Active' && !STAGE_IDS.includes(String(r.rackId).toLowerCase())
+            r.status === 'Active' && !STAGE_RACK_RE.test(String(r.rackId).trim())
         )
         .map((r: any) => String(r.rackId))
         .sort();

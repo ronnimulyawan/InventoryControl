@@ -640,18 +640,14 @@ export async function ensureRackExists(
   return { rackId, jenisLokasi: 'RACKING', entitas, status: 'Active', maxQty: null };
 }
 
-/** Staging racks for the two-step inbound flow (Admin → Stage → Operator → Rack). */
-export const STAGE_RACK_BY_ENTITY = {
-  BBT: 'Stage-11',
-  BBB: 'Stage-12',
-} as const;
-
-export const STAGE_RACK_IDS: readonly string[] = ['Stage-11', 'Stage-12'];
-
-export function isStageRack(rackId: string): boolean {
-  const k = String(rackId || '').trim().toLowerCase();
-  return STAGE_RACK_IDS.some((s) => s.toLowerCase() === k);
-}
+/** Staging racks untuk alur inbound dua tahap (Admin → Stage → Operator → Rak).
+ * Definisi & deteksi varian nama (Stage-11/Stage C11/…) ada di stage-racks.ts. */
+export {
+  STAGE_RACK_BY_ENTITY,
+  STAGE_RACK_IDS,
+  isStageRack,
+  stageEntityForRack,
+} from './stage-racks';
 
 /** Create a new rack (Pengaturan Rak → Tambah Rak). */
 export async function createRack(input: {

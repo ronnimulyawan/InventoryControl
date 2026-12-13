@@ -3,8 +3,8 @@ import {
   getLedger,
   getWarehouse,
   appendLedgerEntry,
-  STAGE_RACK_BY_ENTITY,
   isStageRack,
+  stageEntityForRack,
 } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
@@ -65,12 +65,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Tanggal kedaluwarsa tidak valid' }, { status: 400 });
     }
 
-    // Stage must match the entity's staging rack.
-    const expectedStage = STAGE_RACK_BY_ENTITY[entitas];
-    if (fromStageRackId.toLowerCase() !== expectedStage.toLowerCase()) {
+    // Rak asal harus rak Stage milik entitas barang (semua varian nama:
+    // Stage-11/Stage C11 untuk BBT, Stage-12/Stage C12 untuk BBB).
+    if (stageEntityForRack(fromStageRackId) !== entitas) {
       return NextResponse.json(
         {
-          error: `Barang ${entitas} harus diambil dari ${expectedStage}, bukan ${fromStageRackId}`,
+          error: `Barang ${entitas} harus diambil dari rak Stage entitas ${entitas} (Stage-11/Stage C11 untuk BBT, Stage-12/Stage C12 untuk BBB), bukan ${fromStageRackId}`,
         },
         { status: 400 }
       );
@@ -103,21 +103,38 @@ export async function POST(request: Request) {
       );
     }
 
-    // Available staged qty (no-expiry bucket at the stage rack).
+    // Stok tersedia di rak Stage asal — SEMUA bucket kedaluwarsa dihitung
+    // (termasuk stok hasil import yang sudah berekspirasi), di-netting per
+    // kedaluwarsa. Entitas mengikuti rak asal (sudah divalidasi di atas).
     const skuKey = skuName.trim().toLowerCase();
-    let available = 0;
+    const lotMapPlace = new Map<string, { skuName: string; expiredDate: string; qty: number }>();
     let canonicalName = skuName;
     for (const e of ledger) {
       if (
         e.skuName.trim().toLowerCase() === skuKey &&
-        e.entitas === entitas &&
-        e.rackId.toLowerCase() === fromStageRackId.toLowerCase() &&
-        (e.expiredDate || '') === ''
+        e.rackId.trim().toLowerCase() === fromStageRackId.toLowerCase()
       ) {
-        available += e.qtyIn;
+        const exp = e.expiredDate || '';
+        const cur = lotMapPlace.get(exp) || { skuName: e.skuName, expiredDate: exp, qty: 0 };
+        cur.qty += e.qtyIn;
+        lotMapPlace.set(exp, cur);
         canonicalName = e.skuName;
       }
     }
+    // FEFO di Stage: lot terawal kedaluwarsanya dikeluarkan lebih dulu;
+    // bucket tanpa kedaluwarsa paling akhir.
+    const sourceLots = [...lotMapPlace.values()]
+      .filter((l) => l.qty > 0)
+      .sort((a, b) => {
+        const ta = a.expiredDate
+          ? new Date(a.expiredDate + 'T00:00:00').getTime()
+          : Number.POSITIVE_INFINITY;
+        const tb = b.expiredDate
+          ? new Date(b.expiredDate + 'T00:00:00').getTime()
+          : Number.POSITIVE_INFINITY;
+        return ta - tb;
+      });
+    const available = sourceLots.reduce((s, l) => s + l.qty, 0);
     if (qty > available) {
       return NextResponse.json(
         {
@@ -142,37 +159,73 @@ export async function POST(request: Request) {
       }
     }
 
-    await appendLedgerEntry({
-      skuName: canonicalName,
-      rackId: fromStageRackId,
-      qtyIn: -qty,
-      expiredDate: undefined,
-      remarks: `STAGE_TO_RACK ke ${dest.rackId}`,
-      entitas,
-    });
+    // Potong lot Stage per kedaluwarsa (FEFO), lalu masukkan ke rak tujuan
+    // dengan kedaluwarsa baru dari Operator. Kompensasi penuh bila gagal.
+    const takes: Array<{ expiredDate: string; take: number }> = [];
+    let remainingPlace = qty;
+    for (const lot of sourceLots) {
+      if (remainingPlace <= 0) break;
+      const take = Math.min(remainingPlace, lot.qty);
+      if (take > 0) {
+        takes.push({ expiredDate: lot.expiredDate, take });
+        remainingPlace -= take;
+      }
+    }
 
-    try {
+    for (const t of takes) {
       await appendLedgerEntry({
         skuName: canonicalName,
-        rackId: dest.rackId,
-        qtyIn: qty,
-        expiredDate,
-        remarks: `STAGE_TO_RACK dari ${fromStageRackId}`,
+        rackId: fromStageRackId,
+        qtyIn: -t.take,
+        expiredDate: t.expiredDate || undefined,
+        remarks: `STAGE_TO_RACK ke ${dest.rackId}`,
         entitas,
       });
-    } catch (err) {
-      // Compensate: put the qty back at the stage.
-      try {
+    }
+
+    const writtenDest: Array<{ expiredDate: string; take: number }> = [];
+    try {
+      for (const t of takes) {
         await appendLedgerEntry({
           skuName: canonicalName,
-          rackId: fromStageRackId,
-          qtyIn: qty,
-          expiredDate: undefined,
-          remarks: `STAGE_TO_RACK_ROLLBACK dari kegagalan ke ${dest.rackId}`,
+          rackId: dest.rackId,
+          qtyIn: t.take,
+          expiredDate,
+          remarks: `STAGE_TO_RACK dari ${fromStageRackId}`,
           entitas,
         });
-      } catch {
-        // best effort — original error matters more
+        writtenDest.push(t);
+      }
+    } catch (err) {
+      // Kompensasi: batalkan entri tujuan yang terlanjur masuk, lalu
+      // kembalikan semua pengambilan ke rak Stage pada kedaluwarsa asalnya.
+      for (const t of writtenDest) {
+        try {
+          await appendLedgerEntry({
+            skuName: canonicalName,
+            rackId: dest.rackId,
+            qtyIn: -t.take,
+            expiredDate,
+            remarks: 'STAGE_TO_RACK_ROLLBACK dari kegagalan penempatan',
+            entitas,
+          });
+        } catch {
+          // best effort — error asli lebih penting
+        }
+      }
+      for (const t of takes) {
+        try {
+          await appendLedgerEntry({
+            skuName: canonicalName,
+            rackId: fromStageRackId,
+            qtyIn: t.take,
+            expiredDate: t.expiredDate || undefined,
+            remarks: `STAGE_TO_RACK_ROLLBACK dari kegagalan ke ${dest.rackId}`,
+            entitas,
+          });
+        } catch {
+          // best effort — error asli lebih penting
+        }
       }
       throw err;
     }
