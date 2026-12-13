@@ -581,9 +581,6 @@ export default function PurchasingClient() {
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
               <ShoppingCart className="h-6 w-6 text-primary" /> Purchasing
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Buat PO ke vendor, pantau proses pengiriman & penerimaan gudang, dan lihat actual order per nomor PO.
-            </p>
           </div>
         </div>
 

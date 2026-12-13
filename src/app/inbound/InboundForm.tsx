@@ -139,9 +139,6 @@ export default function InboundForm() {
           </Link>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Inbound</h1>
-            <p className="text-muted-foreground text-sm">
-              Admin mencatat Surat Jalan, barang, dan kuantitas — barang masuk ke area Stage sesuai entitas
-            </p>
           </div>
           <span className={`ml-auto inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${entityBadgeColor.badge}`}>
             Inbound — {entityLabel}

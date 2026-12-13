@@ -135,9 +135,6 @@ function OutboundRekapContent() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <PackageCheck className="h-6 w-6" /> Outbound
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Daftar outbound dari Picking List Generator yang sudah selesai/submit.
-          </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 sm:shrink-0">
           <Button onClick={fetchData} className="items-center justify-center gap-2">

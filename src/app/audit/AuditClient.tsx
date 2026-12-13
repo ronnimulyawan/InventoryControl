@@ -400,10 +400,6 @@ export function AuditPageContent() {
             <ShieldCheck className="h-6 w-6 text-primary" />
             Audit
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Log audit perubahan data dan rekonsiliasi valuasi persediaan SOX untuk entitas{' '}
-            {entityLabel}.
-          </p>
         </div>
         <span
           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge.badge}`}

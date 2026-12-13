@@ -194,9 +194,6 @@ export function ReplenishmentPageContent() {
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold">Pusat Tindakan Pengisian Ulang</h1>
-          <p className="text-muted-foreground mt-1">
-            Daftar SKU yang memerlukan tindakan pengisian ulang berdasarkan prioritas
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" data-file-action onClick={handleExport} disabled={exporting || items.length === 0}>

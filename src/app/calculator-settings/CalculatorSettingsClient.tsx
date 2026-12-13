@@ -149,8 +149,7 @@ export function CalculatorSettingsPageContent() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Pengaturan Kalkulator</h1>
-          <p className="text-muted-foreground mt-1">Konfigurasi Lead Time dan Safety Stock per SKU</p>
-        </div>
+                  </div>
         {saving && <span className="flex items-center text-sm text-amber-500"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Menyimpan...</span>}
       </div>
 

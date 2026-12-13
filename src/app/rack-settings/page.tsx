@@ -282,12 +282,6 @@ export default function RackSettingsPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Settings2 className="h-6 w-6 text-primary" /> Pengaturan Rak
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Atur batas qty maksimum per rak. Kosongkan kolom batas untuk{' '}
-            <span className="font-medium text-foreground">tanpa batas</span>.
-            Rak dengan batas akan menolak inbound/transfer yang melebihi
-            kapasitasnya.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2 self-start lg:self-auto">
           {isSuperAdmin && (

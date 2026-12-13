@@ -56,10 +56,6 @@ function LabelsPageContent() {
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <QrCode className="h-6 w-6" /> Rack Labeling
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Cetak label QR untuk setiap rak. Stock Keeper memindai QR untuk inbound.
-            {!loading && <> Menampilkan {labels.length} label rak.</>}
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button onClick={handlePrint} disabled={loading}>

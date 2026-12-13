@@ -233,10 +233,6 @@ export function AnalyticsPageContent() {
             <TrendingUp className="h-6 w-6 text-primary" />
             Analisis Lanjutan
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            DOI/DOS, turnover, biaya penyimpanan, dan perkiraan permintaan untuk entitas{' '}
-            {entityLabel}.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <span

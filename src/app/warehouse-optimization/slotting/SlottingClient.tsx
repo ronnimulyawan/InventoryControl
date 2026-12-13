@@ -168,10 +168,6 @@ export function SlottingPageContent() {
             <PackageSearch className="h-5 w-5 text-primary" />
             Optimasi Slotting
           </h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Rekomendasi penempatan rak berdasarkan klasifikasi ABC (volume keluar {DEFAULT_ABC_WINDOW_DAYS}{' '}
-            hari) untuk entitas {entityLabel}.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <span

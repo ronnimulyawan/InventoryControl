@@ -196,11 +196,6 @@ export default function ProductDetailPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <PackageSearch className="h-6 w-6 text-primary" /> Info Product
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Gramasi, dimensi, volume, merek, dan deskripsi setiap produk.
-            Klik <span className="font-medium text-foreground">Detail</span>{' '}
-            untuk melihat/mengubah spesifikasi produk.
-          </p>
         </div>
         <Button onClick={fetchData} className="items-center justify-center gap-2 self-start lg:self-auto">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan

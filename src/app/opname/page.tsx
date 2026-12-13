@@ -261,10 +261,6 @@ function StockOpnamePageContent() {
       <div className="flex justify-between items-center flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Stock Opname (Cycle Count)</h1>
-          <p className="text-sm text-muted-foreground">
-            Input stok fisik (SOH) per rack/pallet. Prioritas dihitung otomatis dari nilai selisih Rupiah, unit cost, dan status.
-            Stok Fisik (SOH) ter-reset otomatis setiap hari baru (00:00 Asia/Jakarta) — yang dihitung hanya input hari ini. Riwayat tiap tanggal dapat dicari dan diunduh pada kartu Riwayat di bawah.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex gap-2">

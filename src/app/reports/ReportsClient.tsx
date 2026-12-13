@@ -565,10 +565,6 @@ export function ReportsPageContent() {
             <BarChart2 className="h-6 w-6 text-primary" />
             Report
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Valuasi stok, slow moving / dead stock, dan distribusi velocity untuk entitas{' '}
-            {entityLabel}.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <span

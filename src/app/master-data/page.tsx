@@ -457,10 +457,6 @@ export default function MasterDataPage() {
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Database className="h-6 w-6 text-primary" /> Master Data
         </h1>
-        <p className="text-muted-foreground mt-1">
-          Kelola data induk (Katalog SKU &amp; Rak). Halaman ini khusus Super Admin — hanya Anda yang dapat
-          menambah, mengubah, atau menghapus data master.
-        </p>
       </div>
 
       {/* Tab switcher */}

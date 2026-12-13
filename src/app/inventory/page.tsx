@@ -281,10 +281,6 @@ function InventoryContent() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Boxes className="h-6 w-6 text-primary" /> Inventory
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Stok per lot (barang, rak, qty, tanggal kedaluwarsa) pada tanggal
-            yang dipilih.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button

@@ -566,9 +566,6 @@ export function MasterSkuPageContent() {
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Master Data SKU</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Kelola katalog SKU: tambah, ubah, hapus, dan atur biaya, lead time, serta safety stock per entitas.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0}>

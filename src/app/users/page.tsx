@@ -376,9 +376,6 @@ export default function UsersPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Users className="h-6 w-6" /> Manajemen Pengguna
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Kelola akun pengguna, role, dan akses sistem (hanya Super Admin)
-          </p>
         </div>
         <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
           <DialogTrigger asChild>

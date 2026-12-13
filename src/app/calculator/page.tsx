@@ -251,9 +251,6 @@ function InventoryCalculatorPageContent() {
             <Calculator className="h-6 w-6 text-primary" />
             Kalkulator Persediaan
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Perhitungan DOI, ROP, safety stock, dan forecast untuk seluruh SKU.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <span
