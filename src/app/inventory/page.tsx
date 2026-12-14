@@ -216,6 +216,60 @@ function InventoryContent() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // Detail lot + edit expired date state
+  const [detailLot, setDetailLot] = useState<StockLot | null>(null);
+  const [newExpiry, setNewExpiry] = useState('');
+  const [expiryLoading, setExpiryLoading] = useState(false);
+  const [expiryError, setExpiryError] = useState<string | null>(null);
+  const [expirySuccess, setExpirySuccess] = useState<string | null>(null);
+
+  const openDetail = (lot: StockLot) => {
+    setDetailLot(lot);
+    setNewExpiry(lot.expiredDate && lot.expiredDate !== '-' ? lot.expiredDate : '');
+    setExpiryError(null);
+    setExpirySuccess(null);
+  };
+
+  const handleUpdateExpiry = async () => {
+    if (!detailLot) return;
+    if (!newExpiry) {
+      setExpiryError('Pilih tanggal kedaluwarsa baru terlebih dahulu.');
+      return;
+    }
+    if (newExpiry === detailLot.expiredDate) {
+      setExpiryError('Tanggal baru sama dengan tanggal kedaluwarsa saat ini.');
+      return;
+    }
+    setExpiryLoading(true);
+    setExpiryError(null);
+    setExpirySuccess(null);
+    try {
+      const res = await fetch('/api/inventory/update-expiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          skuName: detailLot.skuName,
+          rackId: detailLot.rackId,
+          oldExpiredDate: detailLot.expiredDate,
+          newExpiredDate: newExpiry,
+          entitas: detailLot.entitas,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengubah tanggal kedaluwarsa');
+      setExpirySuccess(
+        `Tanggal kedaluwarsa ${detailLot.skuName} diubah ke ${formatDateLong(newExpiry)}.`
+      );
+      // Perbarui lot yang sedang dilihat agar dialog langsung mencerminkan data baru
+      setDetailLot({ ...detailLot, expiredDate: newExpiry });
+      fetchData();
+    } catch (e) {
+      setExpiryError(e instanceof Error ? e.message : 'Gagal mengubah tanggal kedaluwarsa');
+    } finally {
+      setExpiryLoading(false);
+    }
+  };
+
   const handleDeleteLot = async () => {
     if (!deleteLot) return;
     setDeleteLoading(true);
@@ -409,7 +463,9 @@ function InventoryContent() {
                   {lots.map((lot, idx) => (
                     <TableRow
                       key={`${lot.skuName}-${lot.rackId}-${lot.expiredDate}-${idx}`}
-                      className="odd:bg-muted/30 hover:bg-accent/60 transition-colors"
+                      className="odd:bg-muted/30 hover:bg-accent/60 transition-colors cursor-pointer"
+                      onClick={() => openDetail(lot)}
+                      title="Klik untuk melihat detail & mengubah tanggal kedaluwarsa"
                     >
                       <TableCell className="text-center text-sm text-muted-foreground">
                         {idx + 1}
@@ -423,7 +479,10 @@ function InventoryContent() {
                       <TableCell className={`text-center text-sm ${expClass(lot)}`}>
                         {formatDateLong(lot.expiredDate)}
                       </TableCell>
-                      <TableCell className="text-center">
+                      <TableCell
+                        className="text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {isSuperAdmin ? (
                         <div className="flex items-center justify-center gap-1.5">
                           <Button
@@ -740,6 +799,125 @@ function InventoryContent() {
             <Button type="button" variant="destructive" onClick={handleDeleteLot} disabled={deleteLoading}>
               {deleteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
               {deleteLoading ? 'Menghapus...' : 'Ya, Hapus Item'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Detail Lot + Edit Expired Date Dialog */}
+      <Dialog
+        open={detailLot !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailLot(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5" /> Detail Barang
+            </DialogTitle>
+            <DialogDescription>
+              Informasi lot stok. Super Admin dapat mengubah tanggal kedaluwarsa lot ini.
+            </DialogDescription>
+          </DialogHeader>
+
+          {detailLot && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-lg border bg-muted/50 p-3">
+                  <p className="text-xs text-muted-foreground">SKU ID</p>
+                  <p className="font-mono font-semibold">{detailLot.skuId || '-'}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/50 p-3">
+                  <p className="text-xs text-muted-foreground">Nama Barang</p>
+                  <p className="font-semibold">{detailLot.skuName}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/50 p-3">
+                  <p className="text-xs text-muted-foreground">Nomor Rak</p>
+                  <p className="font-mono font-semibold">{detailLot.rackId}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/50 p-3">
+                  <p className="text-xs text-muted-foreground">Entitas</p>
+                  <p className="font-semibold">{detailLot.entitas}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/50 p-3">
+                  <p className="text-xs text-muted-foreground">Qty</p>
+                  <p className="font-semibold">{detailLot.qty.toLocaleString('id-ID')} unit</p>
+                </div>
+                <div className="rounded-lg border bg-muted/50 p-3">
+                  <p className="text-xs text-muted-foreground">Sisa Masa Berlaku</p>
+                  <p className="font-semibold">
+                    {detailLot.expiredDate === '-' || !detailLot.expiredDate
+                      ? '-'
+                      : detailLot.daysToExpiry < 0
+                        ? `Lewat ${Math.abs(detailLot.daysToExpiry)} hari`
+                        : `${detailLot.daysToExpiry} hari lagi`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1.5">
+                  <CalendarDays className="h-4 w-4" /> Tanggal Kadaluwarsa Saat Ini
+                </Label>
+                <p className={`font-semibold ${expClass(detailLot)}`}>
+                  {formatDateLong(detailLot.expiredDate)}
+                </p>
+              </div>
+
+              {isSuperAdmin ? (
+                <div className="space-y-2">
+                  <Label htmlFor="detail-new-expiry">
+                    Ubah Tanggal Kadaluwarsa <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="detail-new-expiry"
+                      type="date"
+                      value={newExpiry}
+                      onChange={(e) => setNewExpiry(e.target.value)}
+                      disabled={expiryLoading}
+                    />
+                    <Button
+                      onClick={handleUpdateExpiry}
+                      disabled={expiryLoading || !newExpiry || newExpiry === detailLot.expiredDate}
+                      className="gap-1.5 whitespace-nowrap"
+                    >
+                      {expiryLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Check className="h-4 w-4" />
+                      )}
+                      Simpan
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Menyimpan akan memindahkan seluruh qty lot ({detailLot.qty.toLocaleString('id-ID')} unit) ke tanggal baru melalui penyesuaian Ledger.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <Info className="h-4 w-4" />
+                  Hanya Super Admin yang dapat mengubah tanggal kedaluwarsa.
+                </p>
+              )}
+
+              {expiryError && (
+                <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+                  {expiryError}
+                </div>
+              )}
+              {expirySuccess && (
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 text-sm rounded-lg flex items-center gap-2">
+                  <Check className="h-4 w-4" /> {expirySuccess}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDetailLot(null)} disabled={expiryLoading}>
+              Tutup
             </Button>
           </DialogFooter>
         </DialogContent>
