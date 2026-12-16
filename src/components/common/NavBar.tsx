@@ -508,6 +508,11 @@ export function NavBar() {
             <Menu className="h-6 w-6" />
           </button>
           <Link href="/" className="flex items-center gap-2 font-bold text-sidebar-foreground">
+            <img
+              src="/logo-bangor.svg"
+              alt="Bangor Burger"
+              className="h-8 w-8 rounded-lg flex-shrink-0"
+            />
             <span className="text-base tracking-tight">AYODONG</span>
           </Link>
         </div>
@@ -555,6 +560,11 @@ export function NavBar() {
               collapsed && 'lg:justify-center lg:w-full'
             )}
           >
+            <img
+              src="/logo-bangor.svg"
+              alt="Bangor Burger"
+              className="h-9 w-9 rounded-xl flex-shrink-0 shadow-sm"
+            />
             {!collapsed && (
               <div className="flex flex-col truncate">
                 <span className="text-base font-bold leading-none tracking-tight">AYODONG</span>
