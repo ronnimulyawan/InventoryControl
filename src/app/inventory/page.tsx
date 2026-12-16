@@ -90,6 +90,14 @@ function InventoryContent() {
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
+  // Selection state (checkbox per baris + pilih semua)
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [bulkTargets, setBulkTargets] = useState<StockLot[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
+  const [bulkDeleteDone, setBulkDeleteDone] = useState<number | null>(null);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -99,6 +107,7 @@ function InventoryContent() {
       if (!res.ok) throw new Error('Gagal memuat stok gudang');
       const json = await res.json();
       setData(json);
+      setSelectedKeys(new Set());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal memuat stok gudang');
     } finally {
@@ -120,6 +129,81 @@ function InventoryContent() {
         r.rackId.toLowerCase().includes(q)
     );
   }, [data, search]);
+
+  // --- Selection helpers (checkbox + pilih semua) ---
+  const lotKey = (lot: StockLot) => `${lot.skuName}|${lot.rackId}|${lot.expiredDate}`;
+  const visibleKeys = lots.map(lotKey);
+  const allVisibleSelected =
+    visibleKeys.length > 0 && visibleKeys.every((k) => selectedKeys.has(k));
+  const someVisibleSelected =
+    !allVisibleSelected && visibleKeys.some((k) => selectedKeys.has(k));
+  const selectedLots = lots.filter((l) => selectedKeys.has(lotKey(l)));
+
+  const toggleSelectLot = (lot: StockLot) => {
+    const k = lotKey(lot);
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) setSelectedKeys(new Set());
+    else setSelectedKeys(new Set(visibleKeys));
+  };
+
+  const openBulkDelete = () => {
+    setBulkTargets(selectedLots);
+    setBulkDeleteError(null);
+    setBulkDeleteDone(null);
+    setBulkDeleteOpen(true);
+  };
+
+  const handleBulkDelete = async () => {
+    if (!bulkTargets.length) return;
+    setBulkDeleteLoading(true);
+    setBulkDeleteError(null);
+    setBulkDeleteDone(null);
+    let ok = 0;
+    const errors: string[] = [];
+    for (const lot of bulkTargets) {
+      try {
+        const res = await fetch('/api/inventory/delete-lot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            skuName: lot.skuName,
+            rackId: lot.rackId,
+            expiredDate: lot.expiredDate,
+            entitas: lot.entitas,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Gagal menghapus lot');
+        ok++;
+      } catch (e) {
+        errors.push(
+          `${lot.skuName} (${lot.rackId}): ${
+            e instanceof Error ? e.message : 'gagal menghapus'
+          }`
+        );
+      }
+    }
+    setBulkDeleteLoading(false);
+    setBulkDeleteDone(ok);
+    if (errors.length) {
+      setBulkDeleteError(
+        errors.slice(0, 5).join(' ') +
+          (errors.length > 5 ? ` ...dan ${errors.length - 5} lot lainnya gagal.` : '')
+      );
+    } else {
+      setBulkDeleteOpen(false);
+    }
+    setSelectedKeys(new Set());
+    fetchData();
+  };
 
   const handleExport = () => {
     const params = new URLSearchParams({ ent: entityFilter, asOf: asOfDate });
@@ -428,6 +512,31 @@ function InventoryContent() {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {selectedLots.length > 0 && (
+            <div className="mb-3 flex items-center gap-2 flex-wrap rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
+              <span className="text-sm font-medium">
+                {selectedLots.length} lot dipilih
+              </span>
+              <span className="flex-1" />
+              {isSuperAdmin && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={openBulkDelete}
+                  className="gap-1.5"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Hapus Terpilih
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedKeys(new Set())}
+              >
+                Batal Pilih
+              </Button>
+            </div>
+          )}
           {error ? (
             <div className="flex items-center gap-2 p-4 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-sm">
               <AlertTriangle className="h-4 w-4" /> {error}
@@ -450,6 +559,19 @@ function InventoryContent() {
               <Table>
                 <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
                   <TableRow>
+                    <TableHead className="w-10 text-center">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary cursor-pointer"
+                        checked={allVisibleSelected}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someVisibleSelected;
+                        }}
+                        onChange={toggleSelectAll}
+                        aria-label="Pilih semua lot yang tampil"
+                        title="Pilih Semua"
+                      />
+                    </TableHead>
                     <TableHead className="w-12 text-center">No</TableHead>
                     <TableHead className="w-28">Nomor SKU</TableHead>
                     <TableHead>Nama Barang</TableHead>
@@ -467,6 +589,18 @@ function InventoryContent() {
                       onClick={() => openDetail(lot)}
                       title="Klik untuk melihat detail & mengubah tanggal kedaluwarsa"
                     >
+                      <TableCell
+                        className="text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-primary cursor-pointer"
+                          checked={selectedKeys.has(lotKey(lot))}
+                          onChange={() => toggleSelectLot(lot)}
+                          aria-label={`Pilih ${lot.skuName} di rak ${lot.rackId}`}
+                        />
+                      </TableCell>
                       <TableCell className="text-center text-sm text-muted-foreground">
                         {idx + 1}
                       </TableCell>
@@ -919,6 +1053,91 @@ function InventoryContent() {
             <Button type="button" variant="outline" onClick={() => setDetailLot(null)} disabled={expiryLoading}>
               Tutup
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Dialog */}
+      <Dialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !bulkDeleteLoading) setBulkDeleteOpen(false);
+        }}
+      >
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-destructive" /> Hapus Lot Terpilih
+            </DialogTitle>
+            <DialogDescription>
+              {bulkDeleteDone !== null
+                ? `Selesai: ${bulkDeleteDone} dari ${bulkTargets.length} lot berhasil dihapus.`
+                : `${bulkTargets.length} lot akan dihapus. Qty masing-masing lot dinolkan melalui penyesuaian Ledger (DELETE_STOCK) dan tercatat di audit. Tindakan ini tidak dapat dibatalkan.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-56 overflow-y-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nama Barang</TableHead>
+                  <TableHead>Rak</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead>Kedaluwarsa</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {bulkTargets.map((lot, i) => (
+                  <TableRow key={`${lot.skuName}-${lot.rackId}-${lot.expiredDate}-${i}`}>
+                    <TableCell className="text-sm font-medium">{lot.skuName}</TableCell>
+                    <TableCell className="font-mono text-sm">{lot.rackId}</TableCell>
+                    <TableCell className="text-right text-sm">
+                      {lot.qty.toLocaleString('id-ID')}
+                    </TableCell>
+                    <TableCell className="text-sm">{formatDateLong(lot.expiredDate)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          {bulkDeleteError && (
+            <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+              {bulkDeleteError}
+            </div>
+          )}
+          {bulkDeleteDone !== null && !bulkDeleteError && (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 text-sm rounded-lg flex items-center gap-2">
+              <Check className="h-4 w-4" /> {bulkDeleteDone} lot berhasil dihapus.
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkDeleteOpen(false)}
+              disabled={bulkDeleteLoading}
+            >
+              {bulkDeleteDone !== null ? 'Selesai' : 'Batal'}
+            </Button>
+            {bulkDeleteDone === null && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleBulkDelete}
+                disabled={bulkDeleteLoading || bulkTargets.length === 0}
+              >
+                {bulkDeleteLoading ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="mr-2 h-4 w-4" />
+                )}
+                {bulkDeleteLoading
+                  ? 'Menghapus...'
+                  : `Ya, Hapus ${bulkTargets.length} Lot`}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
