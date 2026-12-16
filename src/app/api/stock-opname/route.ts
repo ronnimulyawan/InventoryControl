@@ -21,8 +21,15 @@ export async function GET(request: Request) {
           getStockOpname(),
         ]);
 
-        // Map catalog unit cost by lowercase SKU name
-        const costMap = new Map(catalog.map(c => [c.namaBarang.toLowerCase(), c.unitCost]));
+        // Harga satuan per nama (+entitas; nama bisa sama antar BBB/BBT).
+        const costByNameEnt = new Map(
+          catalog.map(c => [`${c.namaBarang.toLowerCase()}|${c.entitas}`, c.unitCost])
+        );
+        const costByName = new Map<string, number>();
+        for (const c of catalog) {
+          const k = c.namaBarang.toLowerCase();
+          if (!costByName.has(k)) costByName.set(k, c.unitCost);
+        }
         // Map catalog activeFlag by lowercase SKU name (missing = active)
         const activeMap = new Map(
           catalog.map(c => [c.namaBarang.toLowerCase(), c.activeFlag ?? true])
@@ -38,20 +45,68 @@ export async function GET(request: Request) {
           : warehouse;
         const entityRackIds = new Set(entityWarehouse.map(w => w.rackId));
 
-        const filteredAndMapped = inventoryLots
-          .filter(l => entityRackIds.has(l.nomorRak))
-          .filter(l => l.namaBarang !== '-')
+        // Agregasi per rak+SKU+entitas: opname dihitung fisik per rak+SKU
+        // (satu SOH per rak+SKU), jadi lot-lot kedaluwarsa dalam rak yang sama
+        // digabung menjadi satu baris dengan qty total — bukan satu baris per
+        // lot kedaluwarsa yang tampak sebagai stok kosong/rak ganda.
+        interface OpnameAgg {
+          rackId: string;
+          skuName: string;
+          entitas: string;
+          qtySistem: number;
+          soh: number;
+        }
+        const groups = new Map<string, OpnameAgg>();
+        for (const l of inventoryLots) {
+          if (!entityRackIds.has(l.nomorRak)) continue;
+          if (l.namaBarang === '-') continue;
           // Exclude inactive SKUs from the opname work list.
-          .filter(l => activeMap.get(l.namaBarang.toLowerCase()) ?? true)
-          .map(l => {
-            const unitCost = costMap.get(l.namaBarang.toLowerCase()) || 0;
-            const variance = l.soh - l.qtySistem; // already calculated by getInventoryLots
+          if (!(activeMap.get(l.namaBarang.toLowerCase()) ?? true)) continue;
+          const key = `${l.nomorRak}|${l.namaBarang.toLowerCase()}|${l.entitas}`;
+          const g = groups.get(key) ?? {
+            rackId: l.nomorRak,
+            skuName: l.namaBarang,
+            entitas: l.entitas,
+            qtySistem: 0,
+            soh: 0,
+          };
+          g.qtySistem += l.qtySistem;
+          g.soh += l.soh;
+          groups.set(key, g);
+        }
+
+        const filteredAndMapped = [...groups.values()]
+          .map((g) => {
+            const stored = opnameMap.get(`${g.rackId}|${g.skuName.toLowerCase()}`);
+            // Reset harian: petugas/catatan/tanggal hanya dari hitungan hari
+            // ini (Asia/Jakarta); sisanya dianggap belum dihitung hari ini.
+            const storedToday =
+              stored && normalizeOpnameDate(stored.tanggalOpname) === jakartaDateKey()
+                ? stored
+                : undefined;
+            return { g, storedToday };
+          })
+          // Sembunyikan lot yang memang kosong di sistem (tidak ada yang
+          // perlu dihitung), kecuali yang sudah terlanjur dihitung hari ini
+          // (termasuk temuan surplus) agar hitungannya tetap terlihat.
+          .filter(({ g, storedToday }) => g.qtySistem > 0 || storedToday)
+          .map(({ g, storedToday }) => {
+            const unitCost =
+              costByNameEnt.get(`${g.skuName.toLowerCase()}|${g.entitas}`) ??
+              costByName.get(g.skuName.toLowerCase()) ??
+              0;
+            const qtyFisikSOH = storedToday ? storedToday.qtyFisikSOH : g.soh;
+            const variance = qtyFisikSOH - g.qtySistem;
             const selisihRp = variance * unitCost;
 
             // Determine tolerance status
             const absVariance = Math.abs(variance);
             const akurasiPct =
-              l.qtySistem > 0 ? (l.soh / l.qtySistem) * 100 : l.soh === 0 ? 100 : 0;
+              g.qtySistem > 0
+                ? (qtyFisikSOH / g.qtySistem) * 100
+                : qtyFisikSOH === 0
+                  ? 100
+                  : 0;
             const accuracyDiff = Math.abs(100 - akurasiPct);
             let toleranceStatus: 'Akurat' | 'Toleransi' | 'Selisih';
             if (absVariance === 0) {
@@ -62,29 +117,26 @@ export async function GET(request: Request) {
               toleranceStatus = 'Selisih';
             }
 
-            const stored = opnameMap.get(`${l.nomorRak}|${l.namaBarang.toLowerCase()}`);
-            // Reset harian: petugas/catatan/tanggal hanya dari hitungan hari
-            // ini (Asia/Jakarta); sisanya dianggap belum dihitung hari ini.
-            const storedToday =
-              stored && normalizeOpnameDate(stored.tanggalOpname) === jakartaDateKey()
-                ? stored
-                : undefined;
-
             return {
-              rackId: l.nomorRak,
-              skuName: l.namaBarang,
-              qtySistem: l.qtySistem,
-              qtyFisikSOH: l.soh,
-              variance: variance,
-              selisihRp: selisihRp,
-              toleranceStatus: toleranceStatus as 'Akurat' | 'Toleransi' | 'Selisih',
-              akurasi: `${l.akurasi.toFixed(2)}%`,
+              rackId: g.rackId,
+              skuName: g.skuName,
+              qtySistem: g.qtySistem,
+              qtyFisikSOH,
+              variance,
+              selisihRp,
+              toleranceStatus,
+              akurasi: `${akurasiPct.toFixed(2)}%`,
               tanggalOpname: storedToday?.tanggalOpname || '',
               petugas: storedToday?.petugas || '',
               catatan: storedToday?.catatan || '',
-              unitCost: unitCost,
+              unitCost,
             };
-          });
+          })
+          .sort(
+            (a, b) =>
+              a.rackId.localeCompare(b.rackId, 'en', { numeric: true }) ||
+              a.skuName.localeCompare(b.skuName)
+          );
 
         return NextResponse.json(filteredAndMapped);
       }
