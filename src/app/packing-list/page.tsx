@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import PackingListClient from './PackingListClient';
 
 export const metadata: Metadata = {
-  title: 'Packing List | Inventory Control',
+  title: 'Packing List | AYODONG',
 };
 
 export default function PackingListPage() {

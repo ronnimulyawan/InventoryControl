@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import MenuSettingsClient from './MenuSettingsClient';
 
 export const metadata: Metadata = {
-  title: 'Pengaturan Menu | Inventory Control',
+  title: 'Pengaturan Menu | AYODONG',
 };
 
 export default function MenuSettingsPage() {

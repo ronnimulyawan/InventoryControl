@@ -1,7 +1,7 @@
 {
-  "name": "Inventory Control — Bangor SCM",
-  "short_name": "Inventory",
-  "description": "Sistem kontrol stok dan inbound gudang Bangor SCM",
+  "name": "AYODONG — Bangor SCM",
+  "short_name": "AYODONG",
+  "description": "AYODONG — Sistem kontrol stok dan inbound gudang Bangor SCM",
   "id": "/",
   "start_url": "/",
   "scope": "/",

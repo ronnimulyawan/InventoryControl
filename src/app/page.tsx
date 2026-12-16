@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { SmartWorkbench } from '@/components/workbench/SmartWorkbench';
 
 export const metadata: Metadata = {
-  title: 'Workbench | Inventory Control',
+  title: 'Workbench | AYODONG',
   description: 'Dashboard personalisasi untuk tugas dan insight inventory Anda.',
 };
 

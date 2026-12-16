@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Inventory Control",
-  description: "Dashboard Inbound & Inventory",
+  title: "AYODONG",
+  description: "AYODONG - Dashboard Inbound & Inventory",
   manifest: '/manifest.webmanifest',
   icons: { icon: '/logo-bangor.svg', apple: '/apple-touch-icon.png' },
 };

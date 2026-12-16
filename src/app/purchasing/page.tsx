@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import PurchasingClient from './PurchasingClient';
 
 export const metadata: Metadata = {
-  title: 'Purchasing | Inventory Control',
+  title: 'Purchasing | AYODONG',
   description: 'Request PO, daftar PO, actual order, dan report pembelian vendor.',
 };
 

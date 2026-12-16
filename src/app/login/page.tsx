@@ -58,7 +58,7 @@ function LoginForm() {
             className="h-16 w-16 rounded-2xl shadow-lg"
           />
         </div>
-        <CardTitle className="text-2xl font-bold tracking-tight text-white">Inventory Control</CardTitle>
+        <CardTitle className="text-2xl font-bold tracking-tight text-white">AYODONG</CardTitle>
         <CardDescription className="text-sm text-slate-300">
           Masuk ke sistem kontrol stok dan inbound gudang
         </CardDescription>

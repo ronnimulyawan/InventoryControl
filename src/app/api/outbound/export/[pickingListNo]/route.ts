@@ -38,7 +38,7 @@ export async function GET(
     wsData.push(['']);
     wsData.push(['RO Number:', roNumber, '', 'Customer:', customer, '']);
     wsData.push(['Branch:', branch, '', 'RO Date:', roDate, '']);
-    wsData.push(['Printed:', new Date().toLocaleString('id-ID'), '', 'Printed By:', 'Inventory Control', '']);
+    wsData.push(['Printed:', new Date().toLocaleString('id-ID'), '', 'Printed By:', 'AYODONG', '']);
     wsData.push(['']);
     wsData.push(['']);
 

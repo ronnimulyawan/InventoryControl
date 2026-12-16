@@ -513,7 +513,7 @@ export function NavBar() {
               alt="Bangor Burger"
               className="h-8 w-8 rounded-lg flex-shrink-0"
             />
-            <span className="text-base tracking-tight">Inventory Control</span>
+            <span className="text-base tracking-tight">AYODONG</span>
           </Link>
         </div>
 

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import OrderOutletClient from './OrderOutletClient';
 
 export const metadata: Metadata = {
-  title: 'Order Outlet | Inventory Control',
+  title: 'Order Outlet | AYODONG',
 };
 
 export default function OrderOutletPage() {

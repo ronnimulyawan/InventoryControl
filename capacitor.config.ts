@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.bangor.inventory',
-  appName: 'Inventory Control',
+  appName: 'AYODONG',
   webDir: 'public',
   server: {
     // Loads the live WMS so the Android app looks identical to the website.

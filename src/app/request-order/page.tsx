@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import RequestOrderClient from './RequestOrderClient';
 
 export const metadata: Metadata = {
-  title: 'Request Order | Inventory Control',
+  title: 'Request Order | AYODONG',
 };
 
 export default function RequestOrderPage() {
