@@ -45,6 +45,7 @@ import {
   PackagePlus,
   ShoppingCart,
   PackageCheck,
+  Download,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState, useRef, useEffect } from 'react';
@@ -91,6 +92,7 @@ interface NavItem {
   label: string;
   roles: string[];
   badge?: string; // e.g., "NEW", "URGENT"
+  download?: boolean; // tautan unduhan eksternal (buka di tab baru/download)
 }
 
 interface NavSection {
@@ -178,6 +180,14 @@ const navSections: NavSection[] = [
       { href: '/warehouse-optimization', icon: Warehouse, label: 'Optimalisasi Gudang', roles: ['super-admin', 'manager'] },
       { href: '/audit', icon: ShieldCheck, label: 'Audit', roles: ['super-admin', 'manager'] },
       { href: '/users', icon: Users, label: 'Manajemen Pengguna', roles: ['super-admin'] },
+      {
+        href: 'https://github.com/ronnimulyawan/InventoryControl/releases/latest/download/AYODONG.apk',
+        icon: Download,
+        label: 'Download APK AYODONG',
+        roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'purchasing', 'picker', 'outlet'],
+        badge: 'APK',
+        download: true,
+      },
     ],
   },
 ];
@@ -672,24 +682,36 @@ export function NavBar() {
                   )}
                 >
                   {section.items.map((item) => {
-                    const isActive = pathname === item.href;
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        title={item.label}
-                        className={cn(
-                          'flex justify-center py-2 rounded-lg text-sm font-medium transition-all group relative',
-                          isActive
-                            ? 'bg-primary text-primary-foreground shadow-md'
-                            : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                        )}
-                      >
+                    const isActive = !item.download && pathname === item.href;
+                    const inner = (
+                      <>
                         <item.icon className={cn('h-5 w-5 flex-shrink-0 transition-transform group-hover:scale-110', isActive ? 'text-primary-foreground' : 'text-sidebar-foreground/70 group-hover:text-sidebar-accent-foreground')} />
                         {/* Tooltip for collapsed mode */}
                         <div className="absolute left-full ml-3 px-3 py-1.5 bg-popover text-popover-foreground text-xs font-medium rounded-lg shadow-md border border-border whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
                           {section.collapsedLabel} › {item.label}
                         </div>
+                      </>
+                    );
+                    const cls = cn(
+                      'flex justify-center py-2 rounded-lg text-sm font-medium transition-all group relative',
+                      isActive
+                        ? 'bg-primary text-primary-foreground shadow-md'
+                        : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                    );
+                    return item.download ? (
+                      <a
+                        key={item.href}
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={item.label}
+                        className={cls}
+                      >
+                        {inner}
+                      </a>
+                    ) : (
+                      <Link key={item.href} href={item.href} title={item.label} className={cls}>
+                        {inner}
                       </Link>
                     );
                   })}
@@ -726,24 +748,39 @@ export function NavBar() {
                     )}
                   >
                     {section.items.map((item) => {
-                      const isActive = pathname === item.href;
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          className={cn(
-                            'flex items-center gap-3 pl-8 pr-3 py-2 rounded-lg text-sm font-medium transition-all group relative',
-                            isActive
-                              ? 'bg-primary text-primary-foreground shadow-md font-semibold'
-                              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                          )}
-                        >
+                      const isActive = !item.download && pathname === item.href;
+                      const content = (
+                        <>
                           <span className="truncate flex-1">{item.label}</span>
                           {item.badge && (
                             <span className="ml-auto px-1.5 py-0.5 text-[9px] font-bold rounded bg-primary/25 text-blue-100 border border-primary/40">
                               {item.badge}
                             </span>
                           )}
+                        </>
+                      );
+                      const cls = item.download
+                        ? 'flex items-center gap-3 pl-8 pr-3 py-2 mt-1 rounded-lg text-sm font-semibold transition-all border border-primary/40 bg-primary/15 text-sidebar-foreground hover:bg-primary/25'
+                        : cn(
+                            'flex items-center gap-3 pl-8 pr-3 py-2 rounded-lg text-sm font-medium transition-all group relative',
+                            isActive
+                              ? 'bg-primary text-primary-foreground shadow-md font-semibold'
+                              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                          );
+                      return item.download ? (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download
+                          className={cls}
+                        >
+                          {content}
+                        </a>
+                      ) : (
+                        <Link key={item.href} href={item.href} className={cls}>
+                          {content}
                         </Link>
                       );
                     })}

@@ -50,6 +50,7 @@ const DEFAULT_SECTIONS = [
     { href: '/warehouse-optimization', label: 'Optimalisasi Gudang' },
     { href: '/audit', label: 'Audit' },
     { href: '/users', label: 'Manajemen Pengguna' },
+    { href: 'https://github.com/ronnimulyawan/InventoryControl/releases/latest/download/AYODONG.apk', label: 'Download APK AYODONG' },
   ]},
 ];
 
