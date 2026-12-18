@@ -60,7 +60,7 @@ function buildDisplayItems(labels: RackLabel[]): DisplayItem[] {
 
     if (match) {
       const base = match[1].toUpperCase();
-      const key = `${base}|${label.entitas || ''}`;
+      const key = base;
       if (!rackingMap.has(key)) {
         rackingMap.set(key, []);
         order.push({ type: 'racking', key });
@@ -81,20 +81,40 @@ function buildDisplayItems(labels: RackLabel[]): DisplayItem[] {
     const list = rackingMap.get(entry.key) || [];
     if (!list.length) continue;
 
-    const levels = list
-      .map((label) => {
-        const level = (label.rackId.match(/([ABC])$/i)?.[1]?.toUpperCase() || '') as RackLevel;
-        return { level, label };
-      })
-      .filter((x) => LEVEL_ORDER.includes(x.level))
-      .sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
-
     const first = list[0];
+    const baseRackId = first.rackId.replace(/[ABC]$/i, '');
+
+    const existingByLevel = new Map<RackLevel, RackLabel>();
+    for (const label of list) {
+      const level = (label.rackId.match(/([ABC])$/i)?.[1]?.toUpperCase() || '') as RackLevel;
+      if (LEVEL_ORDER.includes(level)) existingByLevel.set(level, label);
+    }
+
+    // Selalu tampilkan 3 level (C atas, B tengah, A bawah). Jika level belum
+    // ada di master/label (misal rak masih kosong / belum terdaftar), buat
+    // label placeholder agar QR tetap tercetak.
+    const levels = LEVEL_ORDER.map((level) => {
+      const existing = existingByLevel.get(level);
+      if (existing) return { level, label: existing };
+      const rackId = `${baseRackId}${level}`;
+      return {
+        level,
+        label: {
+          rackId,
+          skuName: '-',
+          jenisLokasi: first.jenisLokasi || 'RACKING',
+          barcode: rackId,
+          qrUrl: '',
+          entitas: first.entitas,
+        },
+      };
+    });
+
     items.push({
       type: 'racking',
       group: {
         key: entry.key,
-        baseRackId: first.rackId.replace(/[ABC]$/i, ''),
+        baseRackId,
         entitas: first.entitas,
         jenisLokasi: first.jenisLokasi,
         levels,
