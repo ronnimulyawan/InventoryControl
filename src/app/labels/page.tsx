@@ -182,48 +182,40 @@ function LabelsPageContent() {
                   className="border-2 border-black rounded-lg bg-white text-black break-inside-avoid overflow-hidden"
                 >
                   {/* Header baris: A0101 + arah panah */}
-                  <div className="flex items-center justify-between gap-3 border-b-2 border-black px-4 py-2">
+                  <div className="flex items-center justify-between gap-2 border-b-2 border-black px-3 py-1.5">
                     <div className="min-w-0">
-                      <p className="text-[10px] uppercase text-gray-500 font-semibold">Rack Racking</p>
-                      <p className="text-2xl font-black leading-none">{group.baseRackId}</p>
-                      <p className="text-[10px] uppercase text-gray-500 font-semibold mt-1">Zone / Area</p>
-                      <p className="text-xs font-semibold">
-                        {group.jenisLokasi}
-                        {group.entitas ? ` · ${group.entitas}` : ''}
+                      <p className="text-[9px] uppercase text-gray-500 font-semibold leading-none">
+                        Rack Racking{group.entitas ? ` · ${group.entitas}` : ''}
                       </p>
+                      <p className="text-xl font-black leading-tight">{group.baseRackId}</p>
                     </div>
-                    <div className="flex flex-col items-center justify-center shrink-0" aria-label={`Arah ${direction === 'left' ? 'kiri' : 'kanan'}`}>
-                      <ArrowIcon className="h-10 w-10" strokeWidth={3} />
+                    <div className="flex items-center gap-1.5 shrink-0" aria-label={`Arah ${direction === 'left' ? 'kiri' : 'kanan'}`}>
                       <span className="text-[9px] uppercase font-bold tracking-wide text-gray-600">
                         {direction === 'left' ? 'Kiri' : 'Kanan'}
                       </span>
+                      <ArrowIcon className="h-8 w-8" strokeWidth={3} />
                     </div>
                   </div>
 
                   {/* 3 level disusun vertikal: C (atas), B (tengah), A (bawah) */}
                   <div className="divide-y-2 divide-dashed divide-gray-400">
                     {group.levels.map(({ level, label }) => (
-                      <div key={label.rackId} className="flex items-center gap-3 px-3 py-2">
+                      <div key={label.rackId} className="flex items-center gap-2 px-3 py-1">
                         <img
                           src={qrImageUrl(label.rackId)}
                           alt={`QR ${label.rackId}`}
-                          width={88}
-                          height={88}
-                          className="shrink-0"
+                          width={56}
+                          height={56}
+                          className="h-14 w-14 shrink-0"
                         />
                         <div className="flex-1 min-w-0">
-                          <p className="text-[10px] uppercase text-gray-500 font-semibold">
+                          <p className="text-[9px] uppercase text-gray-500 font-semibold leading-none">
                             Level {level} · {LEVEL_POSITION[level]}
                           </p>
-                          <p className="text-xl font-black leading-tight mb-1">{label.rackId}</p>
-                          {label.entitas && (
-                            <>
-                              <p className="text-[10px] uppercase text-gray-500 font-semibold">Entitas</p>
-                              <p className="text-xs font-semibold mb-1">{label.entitas}</p>
-                            </>
-                          )}
-                          <p className="text-[10px] uppercase text-gray-500 font-semibold">SKU Name</p>
-                          <p className="text-xs font-bold truncate">{label.skuName}</p>
+                          <p className="text-lg font-black leading-tight">{label.rackId}</p>
+                          <p className="text-[10px] font-semibold text-gray-700 truncate">
+                            {label.skuName}
+                          </p>
                         </div>
                       </div>
                     ))}
