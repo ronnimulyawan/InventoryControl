@@ -566,9 +566,9 @@ export function NavBar() {
               className="h-9 w-9 rounded-xl flex-shrink-0 shadow-sm"
             />
             {!collapsed && (
-              <div className="flex flex-col truncate">
+              <div className="flex flex-col min-w-0">
                 <span className="text-base font-bold leading-none tracking-tight">AYODONG</span>
-                <span className="text-[11px] text-sidebar-foreground/60 mt-0.5">Vittoria Management</span>
+                <span className="text-[10px] tracking-tight text-sidebar-foreground/60 mt-0.5 whitespace-nowrap">Warehouse Management System</span>
               </div>
             )}
           </Link>
