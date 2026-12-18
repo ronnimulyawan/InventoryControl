@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Suspense } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Save, RefreshCw, CheckCircle2, Globe, AlertTriangle, Target, TrendingUp, Search, Download } from 'lucide-react';
+import { Loader2, RefreshCw, CheckCircle2, Globe, AlertTriangle, Target, TrendingUp, Search, Download } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
@@ -75,10 +75,16 @@ function StockOpnamePageContent() {
   const { data: session } = useSession();
   const petugasName =
     (session?.user as any)?.name || session?.user?.email || 'Unknown';
+  // Akun SK / Stockkeeper (role operator): hanya input Stok Fisik.
+  const role = (session?.user as any)?.role as string | undefined;
+  const isSK = role === 'operator';
 
   const [data, setData] = useState<OpnameRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const savingRef = useRef<Record<string, boolean>>({});
+  const lastSavedRef = useRef<Record<string, number>>({});
+  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [tab, setTab] = useState<'priority' | 'all'>('priority');
   const [search, setSearch] = useState('');
@@ -89,8 +95,8 @@ function StockOpnamePageContent() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  async function loadData() {
-    setLoading(true);
+  async function loadData(silent = false) {
+    if (!silent) setLoading(true);
     try {
       const ent = entity === 'ALL' ? '' : entity;
       const [res, catalogRes] = await Promise.all([
@@ -118,11 +124,17 @@ function StockOpnamePageContent() {
     } catch (e) {
       console.error('Failed to load', e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => { loadData(); }, [entity]);
+
+  // Bersihkan timer auto-save saat komponen ditutup.
+  useEffect(() => {
+    const timers = saveTimers.current;
+    return () => { Object.values(timers).forEach((t) => clearTimeout(t)); };
+  }, []);
 
   async function loadHistory() {
     setHistLoading(true);
@@ -166,7 +178,12 @@ function StockOpnamePageContent() {
   }
 
   async function handleSave(rackId: string, skuName: string, soh: number) {
-    setSaving({ ...saving, [`${rackId}-${skuName}`]: true });
+    if (!Number.isFinite(soh) || soh < 0) return;
+    const key = `${rackId}-${skuName}`;
+    if (savingRef.current[key]) return;
+    if (lastSavedRef.current[key] === soh) return;
+    savingRef.current[key] = true;
+    setSaving((prev) => ({ ...prev, [key]: true }));
     setMessage(null);
     try {
       const res = await fetch('/api/stock-opname', {
@@ -181,16 +198,42 @@ function StockOpnamePageContent() {
         }),
       });
       if (res.ok) {
-        setMessage(`Rak ${rackId} (${skuName}) berhasil disimpan.`);
-        loadData();
+        lastSavedRef.current[key] = soh;
+        await loadData(true);
+        setMessage(`Rak ${rackId} (${skuName}) tersimpan otomatis.`);
       } else {
         alert('Gagal menyimpan');
       }
     } catch (e) {
       alert('Gagal menyimpan stok fisik');
     } finally {
-      setSaving({ ...saving, [`${rackId}-${skuName}`]: false });
+      savingRef.current[key] = false;
+      setSaving((prev) => ({ ...prev, [key]: false }));
     }
+  }
+
+  function scheduleAutoSave(rackId: string, skuName: string, rawValue: string) {
+    const key = `${rackId}-${skuName}`;
+    if (saveTimers.current[key]) clearTimeout(saveTimers.current[key]);
+    const raw = rawValue.trim();
+    if (raw === '') return;
+    saveTimers.current[key] = setTimeout(() => {
+      delete saveTimers.current[key];
+      const soh = parseFloat(raw);
+      if (Number.isFinite(soh) && soh >= 0) handleSave(rackId, skuName, soh);
+    }, 1000);
+  }
+
+  function flushAutoSave(rackId: string, skuName: string, rawValue: string) {
+    const key = `${rackId}-${skuName}`;
+    if (saveTimers.current[key]) {
+      clearTimeout(saveTimers.current[key]);
+      delete saveTimers.current[key];
+    }
+    const raw = rawValue.trim();
+    if (raw === '') return;
+    const soh = parseFloat(raw);
+    if (Number.isFinite(soh) && soh >= 0) handleSave(rackId, skuName, soh);
   }
 
   async function handleSync() {
@@ -243,8 +286,9 @@ function StockOpnamePageContent() {
       .slice(0, 20);
   }, [data]);
 
+  const effectiveTab = isSK ? 'all' : tab;
   const displayed = useMemo(() => {
-    if (tab === 'priority') return priorityQueue;
+    if (effectiveTab === 'priority') return priorityQueue;
     const term = search.trim().toLowerCase();
     const base = term
       ? data.filter(
@@ -254,7 +298,7 @@ function StockOpnamePageContent() {
         )
       : data;
     return base;
-  }, [tab, priorityQueue, data, search]);
+  }, [effectiveTab, priorityQueue, data, search]);
 
   return (
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
@@ -263,11 +307,13 @@ function StockOpnamePageContent() {
           <h1 className="text-2xl font-bold tracking-tight">Stock Opname (Cycle Count)</h1>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={handleSync} disabled={loading}>
-              <RefreshCw className="mr-2 h-4 w-4" /> Sinkron Sistem
-            </Button>
-          </div>
+          {!isSK && (
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={handleSync} disabled={loading}>
+                <RefreshCw className="mr-2 h-4 w-4" /> Sinkron Sistem
+              </Button>
+            </div>
+          )}
           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge.badge}`}>
             <Globe className="h-3 w-3 mr-1" /> {entityLabel}
           </span>
@@ -282,6 +328,7 @@ function StockOpnamePageContent() {
       )}
 
       {/* Summary cards */}
+      {!isSK && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -335,13 +382,14 @@ function StockOpnamePageContent() {
           </CardContent>
         </Card>
       </div>
+      )}
 
       <Card className={ENTITY_COLORS[entity].bg}>
         <CardHeader>
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <CardTitle>{tab === 'priority' ? 'Prioritas Hari Ini' : 'Semua SKU'}</CardTitle>
+            <CardTitle>{effectiveTab === 'priority' ? 'Prioritas Hari Ini' : 'Semua SKU'}</CardTitle>
             <div className="flex items-center gap-2">
-              {tab === 'all' && (
+              {(isSK || tab === 'all') && (
                 <div className="relative">
                   <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -352,20 +400,22 @@ function StockOpnamePageContent() {
                   />
                 </div>
               )}
-              <div className="inline-flex rounded-lg border border-border p-1">
-                <button
-                  onClick={() => setTab('priority')}
-                  className={`px-3 py-1 text-sm rounded-md transition-colors ${tab === 'priority' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  Prioritas Hari Ini
-                </button>
-                <button
-                  onClick={() => setTab('all')}
-                  className={`px-3 py-1 text-sm rounded-md transition-colors ${tab === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  Semua SKU
-                </button>
-              </div>
+              {!isSK && (
+                <div className="inline-flex rounded-lg border border-border p-1">
+                  <button
+                    onClick={() => setTab('priority')}
+                    className={`px-3 py-1 text-sm rounded-md transition-colors ${tab === 'priority' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  >
+                    Prioritas Hari Ini
+                  </button>
+                  <button
+                    onClick={() => setTab('all')}
+                    className={`px-3 py-1 text-sm rounded-md transition-colors ${tab === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  >
+                    Semua SKU
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -386,14 +436,21 @@ function StockOpnamePageContent() {
                   <TableRow>
                     <TableHead>Rak</TableHead>
                     <TableHead>Nama Barang</TableHead>
-                    <TableHead className="text-right">Harga Satuan</TableHead>
-                    <TableHead className="text-right">Stok Sistem</TableHead>
+                    {!isSK && (
+                      <>
+                        <TableHead className="text-right">Harga Satuan</TableHead>
+                        <TableHead className="text-right">Stok Sistem</TableHead>
+                      </>
+                    )}
                     <TableHead className="text-right">Stok Fisik (SOH)</TableHead>
-                    <TableHead className="text-right">Variance</TableHead>
-                    <TableHead className="text-right">Selisih Rp</TableHead>
-                    <TableHead className="text-right">Akurasi</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
+                    {!isSK && (
+                      <>
+                        <TableHead className="text-right">Variance</TableHead>
+                        <TableHead className="text-right">Selisih Rp</TableHead>
+                        <TableHead className="text-right">Akurasi</TableHead>
+                        <TableHead>Status</TableHead>
+                      </>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -401,37 +458,51 @@ function StockOpnamePageContent() {
                     <TableRow key={`${row.rackId}-${row.skuName}`}>
                       <TableCell className="font-medium">{row.rackId}</TableCell>
                       <TableCell>{row.skuName}</TableCell>
-                      <TableCell className="text-right text-muted-foreground">
-                        {formatRupiah(row.unitCost || 0)}
-                      </TableCell>
-                      <TableCell className="text-right">{row.qtySistem.toLocaleString()}</TableCell>
+                      {!isSK && (
+                        <>
+                          <TableCell className="text-right text-muted-foreground">
+                            {formatRupiah(row.unitCost || 0)}
+                          </TableCell>
+                          <TableCell className="text-right">{row.qtySistem.toLocaleString()}</TableCell>
+                        </>
+                      )}
                       <TableCell>
-                        <Input
-                          type="number"
-                          defaultValue={row.qtyFisikSOH}
-                          className="w-28 ml-auto text-right"
-                          onBlur={(e) => handleSave(row.rackId, row.skuName, parseFloat(e.target.value) || 0)}
-                        />
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            key={`${row.rackId}-${row.skuName}-${row.qtyFisikSOH}`}
+                            defaultValue={row.qtyFisikSOH}
+                            className="w-28 text-right"
+                            placeholder="0"
+                            onChange={(e) => scheduleAutoSave(row.rackId, row.skuName, e.target.value)}
+                            onBlur={(e) => flushAutoSave(row.rackId, row.skuName, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                          />
+                          {saving[`${row.rackId}-${row.skuName}`] && (
+                            <Loader2 className="animate-spin h-4 w-4 text-primary shrink-0" aria-label="Menyimpan" />
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell className={`text-right font-semibold ${row.variance !== 0 ? 'text-destructive' : 'text-emerald-600'}`}>
-                        {row.variance > 0 ? `+${row.variance.toLocaleString()}` : row.variance.toLocaleString()}
-                      </TableCell>
-                      <TableCell className={`text-right font-semibold ${row.selisihRp < 0 ? 'text-red-400' : row.selisihRp > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                        {formatRupiah(row.selisihRp || 0)}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">{row.akurasi}</TableCell>
-                      <TableCell>
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${STATUS_BADGE[row.toleranceStatus] || STATUS_BADGE.Akurat}`}>
-                          {row.toleranceStatus}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {saving[`${row.rackId}-${row.skuName}`] ? (
-                          <Loader2 className="animate-spin h-4 w-4 inline text-primary" />
-                        ) : (
-                          <Save className="h-4 w-4 inline text-muted-foreground hover:text-foreground" />
-                        )}
-                      </TableCell>
+                      {!isSK && (
+                        <>
+                          <TableCell className={`text-right font-semibold ${row.variance !== 0 ? 'text-destructive' : 'text-emerald-600'}`}>
+                            {row.variance > 0 ? `+${row.variance.toLocaleString()}` : row.variance.toLocaleString()}
+                          </TableCell>
+                          <TableCell className={`text-right font-semibold ${row.selisihRp < 0 ? 'text-red-400' : row.selisihRp > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                            {formatRupiah(row.selisihRp || 0)}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold">{row.akurasi}</TableCell>
+                          <TableCell>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${STATUS_BADGE[row.toleranceStatus] || STATUS_BADGE.Akurat}`}>
+                              {row.toleranceStatus}
+                            </span>
+                          </TableCell>
+                        </>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -442,6 +513,7 @@ function StockOpnamePageContent() {
       </Card>
 
       {/* Riwayat per tanggal: cari & unduh */}
+      {!isSK && (
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between flex-wrap gap-3">
@@ -534,6 +606,7 @@ function StockOpnamePageContent() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
