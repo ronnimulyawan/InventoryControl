@@ -40,6 +40,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type { AppRole } from '@/lib/roles';
+import { isPrimarySuperAdmin } from '@/lib/super-admins';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 
@@ -665,7 +666,9 @@ export default function UsersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {users.map((user) => (
+                  {users.map((user) => {
+                    const protectedAdmin = isPrimarySuperAdmin(user.email);
+                    return (
                     <TableRow key={user.email} className="hover:bg-muted/50">
                       <TableCell className="font-mono text-sm">{user.email}</TableCell>
                       <TableCell>
@@ -680,9 +683,9 @@ export default function UsersPage() {
                         <Select
                           value={user.role}
                           onValueChange={(newRole) => handleEditRole(user.email, newRole as AppRole)}
-                          disabled={editLoading && editEmail === user.email}
+                          disabled={protectedAdmin || (editLoading && editEmail === user.email)}
                         >
-                          <SelectTrigger className="w-[180px]">
+                          <SelectTrigger className="w-[180px]" title={protectedAdmin ? 'Super Admin utama dilindungi — role tidak dapat diubah' : undefined}>
                             <SelectValue placeholder={user.role} />
                             <ChevronDown className="h-4 w-4 opacity-50" />
                           </SelectTrigger>
@@ -696,6 +699,11 @@ export default function UsersPage() {
                             <SelectItem value="super-admin">Super Admin</SelectItem>
                           </SelectContent>
                         </Select>
+                        {protectedAdmin && (
+                          <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-semibold text-purple-700">
+                            <Shield className="h-3 w-3" /> Super Admin utama (dilindungi)
+                          </span>
+                        )}
                         {editLoading && editEmail === user.email && (
                           <Loader2 className="absolute h-4 w-4 animate-spin text-primary ml-2" />
                         )}
@@ -723,8 +731,8 @@ export default function UsersPage() {
                             size="sm"
                             variant="destructive"
                             onClick={() => handleDeleteUser(user.email)}
-                            disabled={deleteLoading && deleteEmail === user.email}
-                            title="Hapus Pengguna"
+                            disabled={protectedAdmin || (deleteLoading && deleteEmail === user.email)}
+                            title={protectedAdmin ? 'Super Admin utama tidak dapat dihapus' : 'Hapus Pengguna'}
                           >
                             {deleteLoading && deleteEmail === user.email ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -735,7 +743,8 @@ export default function UsersPage() {
                         </div>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

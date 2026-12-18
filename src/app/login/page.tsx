@@ -117,7 +117,7 @@ function LoginForm() {
         </form>
 
         <div className="mt-6 text-center text-xs text-slate-400">
-          Akses terbatas. Hubungi Super Admin (<span className="font-mono">majestap93@gmail.com</span>) jika memerlukan izin akses.
+          Akses terbatas. Hubungi Super Admin (<span className="font-mono">roni@vittoria.id</span> / <span className="font-mono">r.mulyawan09@gmail.com</span>) jika memerlukan izin akses.
         </div>
       </CardContent>
     </Card>

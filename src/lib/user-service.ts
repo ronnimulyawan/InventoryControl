@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './supabase';
 import type { AppRole } from './roles';
+import { isPrimarySuperAdmin, PRIMARY_SUPER_ADMIN_EMAILS } from './super-admins';
 import bcrypt from 'bcryptjs';
 
 export interface UserRecord {
@@ -16,7 +17,9 @@ export interface UserRecord {
   outletId?: string | null;
 }
 
-export const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'majestap93@gmail.com';
+export const SUPER_ADMIN_EMAIL = isPrimarySuperAdmin(process.env.SUPER_ADMIN_EMAIL)
+  ? (process.env.SUPER_ADMIN_EMAIL as string)
+  : PRIMARY_SUPER_ADMIN_EMAILS[0];
 export const DEFAULT_SUPER_ADMIN_PASSWORD =
   process.env.DEFAULT_SUPER_ADMIN_PASSWORD || 'inventory123';
 
@@ -196,7 +199,7 @@ export async function createUser(data: {
  */
 export async function deleteUser(email: string): Promise<{ success: boolean; message?: string }> {
   const cleanEmail = email.toLowerCase().trim();
-  if (cleanEmail === SUPER_ADMIN_EMAIL.toLowerCase()) {
+  if (isPrimarySuperAdmin(cleanEmail)) {
     return { success: false, message: 'Super Admin utama tidak dapat dihapus.' };
   }
 
@@ -213,7 +216,7 @@ export async function updateUserRole(
   newRole: AppRole
 ): Promise<{ success: boolean; message?: string }> {
   const cleanEmail = email.toLowerCase().trim();
-  if (cleanEmail === SUPER_ADMIN_EMAIL.toLowerCase()) {
+  if (isPrimarySuperAdmin(cleanEmail)) {
     return { success: false, message: 'Role Super Admin utama tidak dapat diubah.' };
   }
 
