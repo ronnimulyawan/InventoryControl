@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'public',
   server: {
     // Loads the live WMS so the Android app looks identical to the website.
-    url: 'https://inventory-control-sigma.vercel.app',
+    url: 'https://ayodong-app.vercel.app',
     cleartext: false,
   },
   android: {
