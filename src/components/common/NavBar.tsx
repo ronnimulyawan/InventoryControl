@@ -508,6 +508,11 @@ export function NavBar() {
             <Menu className="h-6 w-6" />
           </button>
           <Link href="/" className="flex items-center gap-2 font-bold text-sidebar-foreground">
+            <img
+              src="/logo-ayodong.png"
+              alt="AYODONG"
+              className="h-8 w-8 rounded-lg flex-shrink-0"
+            />
             <span className="text-base tracking-tight">AYODONG</span>
           </Link>
         </div>
@@ -555,6 +560,11 @@ export function NavBar() {
               collapsed && 'lg:justify-center lg:w-full'
             )}
           >
+            <img
+              src="/logo-ayodong.png"
+              alt="AYODONG"
+              className="h-9 w-9 rounded-xl flex-shrink-0 shadow-sm"
+            />
             {!collapsed && (
               <div className="flex flex-col min-w-0">
                 <span className="text-base font-bold leading-none tracking-tight">AYODONG</span>
@@ -702,7 +712,6 @@ export function NavBar() {
                     )}
                     style={{ paddingLeft: '0.75rem' }}
                   >
-                    <section.icon className={cn('h-4 w-4 flex-shrink-0')} />
                     <span className="flex-1 truncate">{section.label}</span>
                     {!sectionOpen && <ChevronDown className="h-4 w-4 transition-transform rotate-90 text-sidebar-foreground/60" />}
                     {sectionOpen && <ChevronDown className="h-4 w-4 transition-transform rotate-180 text-sidebar-foreground/60" />}
@@ -723,13 +732,12 @@ export function NavBar() {
                           key={item.href}
                           href={item.href}
                           className={cn(
-                            'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all group relative',
+                            'flex items-center gap-3 pl-8 pr-3 py-2 rounded-lg text-sm font-medium transition-all group relative',
                             isActive
                               ? 'bg-primary text-primary-foreground shadow-md font-semibold'
                               : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                           )}
                         >
-                          <item.icon className={cn('h-5 w-5 flex-shrink-0 transition-transform group-hover:scale-110', isActive ? 'text-primary-foreground' : 'text-sidebar-foreground/70 group-hover:text-sidebar-accent-foreground')} />
                           <span className="truncate flex-1">{item.label}</span>
                           {item.badge && (
                             <span className="ml-auto px-1.5 py-0.5 text-[9px] font-bold rounded bg-primary/25 text-blue-100 border border-primary/40">
