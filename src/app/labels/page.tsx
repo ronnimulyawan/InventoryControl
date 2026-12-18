@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Loader2, Printer, QrCode, Globe } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Printer, QrCode, Globe } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
 
@@ -17,16 +16,107 @@ interface RackLabel {
   entitas?: string;
 }
 
+type RackLevel = 'A' | 'B' | 'C';
+
+interface RackingGroup {
+  key: string;
+  baseRackId: string;
+  entitas?: string;
+  jenisLokasi: string;
+  levels: Array<{ level: RackLevel; label: RackLabel }>;
+}
+
+type DisplayItem =
+  | { type: 'racking'; group: RackingGroup }
+  | { type: 'single'; label: RackLabel };
+
+const LEVEL_POSITION: Record<RackLevel, string> = {
+  C: 'Atas',
+  B: 'Tengah',
+  A: 'Bawah',
+};
+
+// Urutan tampilan dari atas ke bawah: C (atas) -> B (tengah) -> A (bawah)
+const LEVEL_ORDER: RackLevel[] = ['C', 'B', 'A'];
+
+/**
+ * Arah panah per baris racking:
+ * baris ganjil (A0101, A0103, ...) -> kiri
+ * baris genap  (A0102, A0104, ...) -> kanan
+ */
+function getRowDirection(baseRackId: string): 'left' | 'right' {
+  const digits = baseRackId.match(/(\d+)$/)?.[1] || '';
+  const lastDigit = Number(digits.slice(-1));
+  return Number.isFinite(lastDigit) && lastDigit % 2 === 0 ? 'right' : 'left';
+}
+
+function buildDisplayItems(labels: RackLabel[]): DisplayItem[] {
+  const rackingMap = new Map<string, RackLabel[]>();
+  const order: Array<{ type: 'racking'; key: string } | { type: 'single'; label: RackLabel }> = [];
+
+  for (const label of labels) {
+    const isRacking = label.jenisLokasi?.toUpperCase() === 'RACKING';
+    const match = isRacking ? label.rackId.match(/^(.+?)([ABC])$/i) : null;
+
+    if (match) {
+      const base = match[1].toUpperCase();
+      const key = `${base}|${label.entitas || ''}`;
+      if (!rackingMap.has(key)) {
+        rackingMap.set(key, []);
+        order.push({ type: 'racking', key });
+      }
+      rackingMap.get(key)!.push(label);
+    } else {
+      order.push({ type: 'single', label });
+    }
+  }
+
+  const items: DisplayItem[] = [];
+  for (const entry of order) {
+    if (entry.type === 'single') {
+      items.push({ type: 'single', label: entry.label });
+      continue;
+    }
+
+    const list = rackingMap.get(entry.key) || [];
+    if (!list.length) continue;
+
+    const levels = list
+      .map((label) => {
+        const level = (label.rackId.match(/([ABC])$/i)?.[1]?.toUpperCase() || '') as RackLevel;
+        return { level, label };
+      })
+      .filter((x) => LEVEL_ORDER.includes(x.level))
+      .sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
+
+    const first = list[0];
+    items.push({
+      type: 'racking',
+      group: {
+        key: entry.key,
+        baseRackId: first.rackId.replace(/[ABC]$/i, ''),
+        entitas: first.entitas,
+        jenisLokasi: first.jenisLokasi,
+        levels,
+      },
+    });
+  }
+
+  return items;
+}
+
 function LabelsPageContent() {
   const { entity, badge } = useEntity();
   const [labels, setLabels] = useState<RackLabel[]>([]);
   const [loading, setLoading] = useState(true);
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
+  const displayItems = buildDisplayItems(labels);
 
   useEffect(() => {
     const ent = entity === 'ALL' ? '' : entity;
     async function load() {
+      setLoading(true);
       try {
         const res = await fetch(`/api/rack?action=labels${ent ? `&ent=${ent}` : ''}`);
         if (res.ok) setLabels(await res.json());
@@ -81,33 +171,99 @@ function LabelsPageContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 print:grid-cols-2 print:gap-2">
-          {labels.map((label) => (
-            <div
-              key={label.rackId}
-              className="border-2 border-black rounded-lg p-4 flex items-center gap-4 bg-white text-black break-inside-avoid"
-            >
-              {/* QR Code */}
-              <img
-                src={qrImageUrl(label.rackId)}
-                alt={`QR ${label.rackId}`}
-                width={120}
-                height={120}
-                className="shrink-0"
-              />
-              {/* Label Text */}
-              <div className="flex-1 min-w-0">
-                <p className="text-[10px] uppercase text-gray-500 font-semibold">Pallet Code</p>
-                <p className="text-2xl font-black leading-none mb-2">{label.rackId}</p>
-                {label.entitas && (
-                  <p className="text-[10px] uppercase text-gray-500 font-semibold mb-1">Entitas</p>
-                )}
-                <p className="text-[10px] uppercase text-gray-500 font-semibold">SKU Name</p>
-                <p className="text-sm font-bold truncate mb-1">{label.skuName}</p>
-                <p className="text-[10px] uppercase text-gray-500 font-semibold">Zone / Area</p>
-                <p className="text-xs font-semibold">{label.jenisLokasi}</p>
+          {displayItems.map((item) => {
+            if (item.type === 'racking') {
+              const { group } = item;
+              const direction = getRowDirection(group.baseRackId);
+              const ArrowIcon = direction === 'left' ? ArrowLeft : ArrowRight;
+              return (
+                <div
+                  key={`racking-${group.key}`}
+                  className="border-2 border-black rounded-lg bg-white text-black break-inside-avoid overflow-hidden"
+                >
+                  {/* Header baris: A0101 + arah panah */}
+                  <div className="flex items-center justify-between gap-3 border-b-2 border-black px-4 py-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase text-gray-500 font-semibold">Rack Racking</p>
+                      <p className="text-2xl font-black leading-none">{group.baseRackId}</p>
+                      <p className="text-[10px] uppercase text-gray-500 font-semibold mt-1">Zone / Area</p>
+                      <p className="text-xs font-semibold">
+                        {group.jenisLokasi}
+                        {group.entitas ? ` · ${group.entitas}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-center justify-center shrink-0" aria-label={`Arah ${direction === 'left' ? 'kiri' : 'kanan'}`}>
+                      <ArrowIcon className="h-10 w-10" strokeWidth={3} />
+                      <span className="text-[9px] uppercase font-bold tracking-wide text-gray-600">
+                        {direction === 'left' ? 'Kiri' : 'Kanan'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 3 level disusun vertikal: C (atas), B (tengah), A (bawah) */}
+                  <div className="divide-y-2 divide-dashed divide-gray-400">
+                    {group.levels.map(({ level, label }) => (
+                      <div key={label.rackId} className="flex items-center gap-3 px-3 py-2">
+                        <img
+                          src={qrImageUrl(label.rackId)}
+                          alt={`QR ${label.rackId}`}
+                          width={88}
+                          height={88}
+                          className="shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[10px] uppercase text-gray-500 font-semibold">
+                            Level {level} · {LEVEL_POSITION[level]}
+                          </p>
+                          <p className="text-xl font-black leading-tight mb-1">{label.rackId}</p>
+                          {label.entitas && (
+                            <>
+                              <p className="text-[10px] uppercase text-gray-500 font-semibold">Entitas</p>
+                              <p className="text-xs font-semibold mb-1">{label.entitas}</p>
+                            </>
+                          )}
+                          <p className="text-[10px] uppercase text-gray-500 font-semibold">SKU Name</p>
+                          <p className="text-xs font-bold truncate">{label.skuName}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+
+            const { label } = item;
+            return (
+              <div
+                key={label.rackId}
+                className="border-2 border-black rounded-lg p-4 flex items-center gap-4 bg-white text-black break-inside-avoid"
+              >
+                {/* QR Code */}
+                <img
+                  src={qrImageUrl(label.rackId)}
+                  alt={`QR ${label.rackId}`}
+                  width={120}
+                  height={120}
+                  className="shrink-0"
+                />
+                {/* Label Text */}
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] uppercase text-gray-500 font-semibold">Pallet Code</p>
+                  <p className="text-2xl font-black leading-none mb-2">{label.rackId}</p>
+                  {label.entitas && (
+                    <>
+                      <p className="text-[10px] uppercase text-gray-500 font-semibold">Entitas</p>
+                      <p className="text-xs font-semibold mb-1">{label.entitas}</p>
+                    </>
+                  )}
+                  <p className="text-[10px] uppercase text-gray-500 font-semibold">SKU Name</p>
+                  <p className="text-sm font-bold truncate mb-1">{label.skuName}</p>
+                  <p className="text-[10px] uppercase text-gray-500 font-semibold">Zone / Area</p>
+                  <p className="text-xs font-semibold">{label.jenisLokasi}</p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
