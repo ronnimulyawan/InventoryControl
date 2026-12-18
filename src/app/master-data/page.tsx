@@ -35,6 +35,7 @@ import {
   Store,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatCurrencyInput, parseCurrencyInput } from '@/lib/currency-input';
 
 interface CatalogItem {
   skuId: string;
@@ -377,7 +378,7 @@ export default function MasterDataPage() {
     setFSatuan(item.satuan);
     setFKategori(item.kategori);
     setFBarcode(item.barcode);
-    setFUnitCost(String(item.unitCost || 0));
+    setFUnitCost(formatCurrencyInput(item.unitCost || 0));
     setFLead(String(item.leadTimeDays ?? 3));
     setFSafety(String(item.safetyStockDays ?? 3));
     setFStatus(item.status || 'Active');
@@ -396,7 +397,7 @@ export default function MasterDataPage() {
       satuan: fSatuan.trim() || 'Pcs',
       kategori: fKategori.trim() || 'General',
       barcode: fBarcode.trim(),
-      unitCost: Number(fUnitCost) || 0,
+      unitCost: parseCurrencyInput(fUnitCost) || 0,
       leadTimeDays: Number(fLead) || 3,
       safetyStockDays: Number(fSafety) || 3,
       status: fStatus,
@@ -1107,10 +1108,22 @@ export default function MasterDataPage() {
                 <Input id="sku-barcode" value={fBarcode} onChange={(e) => setFBarcode(e.target.value)} disabled={skuSaving} />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="sku-cost">Harga Satuan (Rp)</Label>
-                <Input id="sku-cost" type="number" min={0} step="any" value={fUnitCost} onChange={(e) => setFUnitCost(e.target.value)} disabled={skuSaving} />
+                <Input
+                  id="sku-cost"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Contoh: 50.000"
+                  value={fUnitCost}
+                  onChange={(e) => setFUnitCost(e.target.value)}
+                  onBlur={(e) => setFUnitCost(formatCurrencyInput(parseCurrencyInput(e.target.value)))}
+                  disabled={skuSaving}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  {parseCurrencyInput(fUnitCost) < 0 ? 'Harga tidak boleh negatif' : formatCurrencyInput(parseCurrencyInput(fUnitCost))}
+                </p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="sku-lead">Lead Time (hari)</Label>

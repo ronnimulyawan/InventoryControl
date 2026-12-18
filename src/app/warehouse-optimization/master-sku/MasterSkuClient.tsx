@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
+import { formatCurrencyInput, parseCurrencyInput } from '@/lib/currency-input';
 
 // ============================================================================
 // TYPES
@@ -236,7 +237,7 @@ const formatCurrency = (num: number) =>
     style: 'currency',
     currency: 'IDR',
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(num || 0);
 
 const formatNumber = (num: number) => Number(num || 0).toLocaleString('id-ID');
@@ -261,6 +262,7 @@ export function MasterSkuPageContent() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingSkuId, setEditingSkuId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SkuFormDraft>(emptySkuDraft('BBB'));
+  const [costText, setCostText] = useState('0');
   const [deleteTarget, setDeleteTarget] = useState<MasterSkuItem | null>(null);
 
   const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -336,6 +338,7 @@ export function MasterSkuPageContent() {
   const openCreate = () => {
     setEditingSkuId(null);
     setDraft(emptySkuDraft(entity === 'BBT' ? 'BBT' : 'BBB'));
+    setCostText('0');
     setDialogOpen(true);
   };
 
@@ -353,6 +356,7 @@ export function MasterSkuPageContent() {
       safetyStockDays: item.safetyStockDays,
       activeFlag: item.activeFlag,
     });
+    setCostText(formatCurrencyInput(item.unitCost));
     setDialogOpen(true);
   };
 
@@ -679,7 +683,7 @@ export function MasterSkuPageContent() {
                     <TableHead className="w-16">Entitas</TableHead>
                     <TableHead className="w-20">Satuan</TableHead>
                     <TableHead className="w-32">Kategori</TableHead>
-                    <TableHead className="w-28 text-right">Harga Satuan</TableHead>
+                    <TableHead className="w-36 text-right">Harga Satuan</TableHead>
                     <TableHead className="w-20 text-right">Lead</TableHead>
                     <TableHead className="w-20 text-right">Safety</TableHead>
                     <TableHead className="w-20 text-right">Stok</TableHead>
@@ -713,7 +717,8 @@ export function MasterSkuPageContent() {
                         {item.kategori}
                       </TableCell>
                       <TableCell
-                        className={`text-right font-mono text-sm ${item.unitCost === 0 ? 'text-amber-400' : ''}`}
+                        className={`text-right font-mono text-sm whitespace-nowrap ${item.unitCost === 0 ? 'text-amber-400' : ''}`}
+                        title={item.unitCost === 0 ? 'Belum diisi' : formatCurrency(item.unitCost)}
                       >
                         {item.unitCost === 0 ? 'Belum diisi' : formatCurrency(item.unitCost)}
                       </TableCell>
@@ -858,17 +863,30 @@ export function MasterSkuPageContent() {
                 disabled={saving}
               />
             </div>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="f-cost">Harga Satuan</Label>
+                <Label htmlFor="f-cost">Harga Satuan (Rp)</Label>
                 <Input
                   id="f-cost"
-                  type="number"
-                  min={0}
-                  value={draft.unitCost}
-                  onChange={(e) => setDraft({ ...draft, unitCost: Number(e.target.value) })}
+                  type="text"
+                  inputMode="decimal"
+                  value={costText}
+                  placeholder="Contoh: 50.000"
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCostText(raw);
+                    setDraft((prev) => ({ ...prev, unitCost: parseCurrencyInput(raw) }));
+                  }}
+                  onBlur={(e) => {
+                    const n = parseCurrencyInput(e.target.value);
+                    setDraft((prev) => ({ ...prev, unitCost: n }));
+                    setCostText(formatCurrencyInput(n));
+                  }}
                   disabled={saving}
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  {draft.unitCost < 0 ? 'Harga tidak boleh negatif' : formatCurrency(draft.unitCost)}
+                </p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="f-lead">Lead Time (hr)</Label>
