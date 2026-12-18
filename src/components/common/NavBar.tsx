@@ -509,8 +509,8 @@ export function NavBar() {
           </button>
           <Link href="/" className="flex items-center gap-2 font-bold text-sidebar-foreground">
             <img
-              src="/logo-bangor.svg"
-              alt="Bangor Burger"
+              src="/logo-ayodong.png"
+              alt="AYODONG"
               className="h-8 w-8 rounded-lg flex-shrink-0"
             />
             <span className="text-base tracking-tight">AYODONG</span>
@@ -561,8 +561,8 @@ export function NavBar() {
             )}
           >
             <img
-              src="/logo-bangor.svg"
-              alt="Bangor Burger"
+              src="/logo-ayodong.png"
+              alt="AYODONG"
               className="h-9 w-9 rounded-xl flex-shrink-0 shadow-sm"
             />
             {!collapsed && (

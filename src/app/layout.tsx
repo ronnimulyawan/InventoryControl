@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: "AYODONG",
   description: "AYODONG - Dashboard Inbound & Inventory",
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/logo-bangor.svg', apple: '/apple-touch-icon.png' },
+  icons: { icon: '/logo-ayodong.png', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {

@@ -3,6 +3,9 @@ import GoogleProvider from 'next-auth/providers/google';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { authenticateUser } from '@/lib/user-service';
 
+const useSecureCookies = process.env.NODE_ENV === 'production';
+const cookiePrefix = useSecureCookies ? '__Secure-' : '';
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const authOptions: any = {
   providers: [
@@ -72,37 +75,37 @@ export const authOptions: any = {
   },
   secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
   trustHost: true,
-  useSecureCookies: process.env.NODE_ENV === 'production',
+  useSecureCookies: useSecureCookies,
   pages: {
     signIn: '/login',
     error: '/error',
   },
   cookies: {
     csrfToken: {
-      name: '__Secure-authjs.csrf-token',
+      name: `${cookiePrefix}authjs.csrf-token`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: true,
+        secure: useSecureCookies,
       },
     },
     sessionToken: {
-      name: '__Secure-authjs.session-token',
+      name: `${cookiePrefix}authjs.session-token`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: true,
+        secure: useSecureCookies,
       },
     },
     callbackUrl: {
-      name: '__Secure-authjs.callback-url',
+      name: `${cookiePrefix}authjs.callback-url`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: true,
+        secure: useSecureCookies,
       },
     },
   },

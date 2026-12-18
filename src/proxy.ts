@@ -9,6 +9,7 @@ export async function proxy(request: NextRequest) {
   // dibaca di bawah — lihat blok "role === 'purchasing'".)
 
   // Public paths that do not require authentication
+  const isStaticAsset = /\.(?:svg|png|jpe?g|gif|webp|ico|css|js|txt|xml|webmanifest)$/i.test(pathname);
   const isPublic = pathname === '/login' || 
                     pathname.startsWith('/api/auth') || 
                     pathname.startsWith('/api/health') ||
@@ -18,6 +19,7 @@ export async function proxy(request: NextRequest) {
                     pathname.startsWith('/api/migrate') ||
                     pathname.startsWith('/inbound/scan') ||
                     pathname.startsWith('/_next') || 
+                    isStaticAsset ||
                     pathname === '/favicon.ico';
 
   // Super Admin only paths (require auth + super-admin role)

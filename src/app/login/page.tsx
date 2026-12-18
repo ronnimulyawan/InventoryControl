@@ -53,8 +53,8 @@ function LoginForm() {
       <CardHeader className="space-y-2 text-center pb-6">
         <div className="flex justify-center mb-2">
           <img
-            src="/logo-bangor.svg"
-            alt="Bangor Burger"
+            src="/logo-ayodong.png"
+            alt="AYODONG"
             className="h-16 w-16 rounded-2xl shadow-lg"
           />
         </div>
