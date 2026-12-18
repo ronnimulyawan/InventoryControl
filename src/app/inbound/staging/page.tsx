@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
+import { useNativeApp } from '@/hooks/useNativeApp';
 
 interface StagedLot {
   skuName: string;
@@ -40,9 +41,11 @@ interface StagedLot {
 const STAGE_RACK_RE = /^stage\s*-?\s*c?\s*(11|12)$/i;
 
 export default function StagingPage() {
+  const isNativeApp = useNativeApp();
   const [lots, setLots] = useState<StagedLot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionLot, setActionLot] = useState<StagedLot | null>(null);
 
   // Placement dialog state
   const [selected, setSelected] = useState<StagedLot | null>(null);
@@ -185,14 +188,19 @@ export default function StagingPage() {
                     <TableHead className="w-32">Stage</TableHead>
                     <TableHead className="w-32 text-right">Qty di Stage</TableHead>
                     <TableHead className="w-56">SJ Terakhir</TableHead>
-                    <TableHead className="w-36 text-center">Aksi</TableHead>
+                    {!isNativeApp && (
+                      <TableHead className="w-36 text-center">Aksi</TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {lots.map((lot, idx) => (
                     <TableRow
                       key={`${lot.skuName}-${lot.stageRackId}-${idx}`}
-                      className="odd:bg-muted/30 hover:bg-accent/60 transition-colors"
+                      className={`odd:bg-muted/30 hover:bg-accent/60 transition-colors${isNativeApp ? ' cursor-pointer active:bg-accent' : ''}`}
+                      onClick={() => {
+                        if (isNativeApp) setActionLot(lot);
+                      }}
                     >
                       <TableCell className="text-sm font-medium">{lot.skuName}</TableCell>
                       <TableCell className="text-center text-sm">
@@ -212,11 +220,13 @@ export default function StagingPage() {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-center">
-                        <Button size="sm" variant="outline" onClick={() => openPlace(lot)} className="gap-1.5">
-                          <ArrowRightLeft className="h-3.5 w-3.5" /> Tempatkan
-                        </Button>
-                      </TableCell>
+                      {!isNativeApp && (
+                        <TableCell className="text-center">
+                          <Button size="sm" variant="outline" onClick={() => openPlace(lot)} className="gap-1.5">
+                            <ArrowRightLeft className="h-3.5 w-3.5" /> Tempatkan
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -225,6 +235,47 @@ export default function StagingPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Bottom-sheet Menu Aksi (khusus aplikasi Android): muncul saat baris list diklik */}
+      {isNativeApp && actionLot && (
+        <div className="fixed inset-0 z-50">
+          <div
+            className="absolute inset-0 bg-background/70 backdrop-blur-sm"
+            onClick={() => setActionLot(null)}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-popover text-popover-foreground border-t border-border p-4 shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
+          >
+            <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
+            <div className="mb-3">
+              <p className="text-sm font-bold truncate">{actionLot.skuName}</p>
+              <p className="text-xs text-muted-foreground">
+                Stage {actionLot.stageRackId} · {actionLot.entitas} · Qty {actionLot.qty.toLocaleString('id-ID')}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Button
+                className="w-full justify-center gap-2"
+                onClick={() => {
+                  const lot = actionLot;
+                  setActionLot(null);
+                  openPlace(lot);
+                }}
+              >
+                <ArrowRightLeft className="h-4 w-4" /> Tempatkan ke Rak
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => setActionLot(null)}
+              >
+                Batal
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Placement Dialog */}
       <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
