@@ -17,7 +17,7 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().getSettings().setUseWideViewPort(false);
             getBridge().getWebView().getSettings().setLoadWithOverviewMode(false);
             String ua = getBridge().getWebView().getSettings().getUserAgentString();
-            getBridge().getWebView().getSettings().setUserAgentString(ua + " BangorInventory/1.2");
+            getBridge().getWebView().getSettings().setUserAgentString(ua + " BangorInventory/1.6");
         }
     }
 }

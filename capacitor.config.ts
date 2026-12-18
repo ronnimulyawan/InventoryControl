@@ -8,6 +8,11 @@ const config: CapacitorConfig = {
     // Loads the live WMS so the Android app looks identical to the website.
     url: 'https://ayodong-app.vercel.app',
     cleartext: false,
+    // Jangan biarkan navigasi/redirect domain app terbuka di browser eksternal.
+    allowNavigation: [
+      'ayodong-app.vercel.app',
+      'inventory-control-sigma.vercel.app',
+    ],
   },
   android: {
     // Deep purple matching the web theme (--background oklch(0.16 0.035 285)).
