@@ -14,6 +14,8 @@ interface RackLabel {
   barcode: string;
   qrUrl: string;
   entitas?: string;
+  /** Semua entitas yang ada di dalam rak ini (master rak + stok ledger). */
+  entitasList?: string[];
 }
 
 type RackLevel = 'A' | 'B' | 'C';
@@ -22,6 +24,7 @@ interface RackingGroup {
   key: string;
   baseRackId: string;
   entitas?: string;
+  entitasList: string[];
   jenisLokasi: string;
   levels: Array<{ level: RackLevel; label: RackLabel }>;
 }
@@ -106,9 +109,20 @@ function buildDisplayItems(labels: RackLabel[]): DisplayItem[] {
           barcode: rackId,
           qrUrl: '',
           entitas: first.entitas,
+          entitasList: first.entitasList,
         },
       };
     });
+
+    // Gabungkan semua entitas yang ada di rak (dari master + stok ledger).
+    const entSet = new Set<string>();
+    for (const label of list) {
+      if (label.entitas) entSet.add(label.entitas);
+      for (const e of label.entitasList || []) {
+        if (e) entSet.add(e);
+      }
+    }
+    const entitasList = [...entSet].filter(Boolean).sort();
 
     items.push({
       type: 'racking',
@@ -116,6 +130,7 @@ function buildDisplayItems(labels: RackLabel[]): DisplayItem[] {
         key: entry.key,
         baseRackId,
         entitas: first.entitas,
+        entitasList,
         jenisLokasi: first.jenisLokasi,
         levels,
       },
@@ -210,7 +225,7 @@ function LabelsPageContent() {
                     {/* Header baris: A0101 + arah panah */}
                     <div className="border-b-2 border-black px-2 py-1.5 text-center">
                       <p className="text-[9px] uppercase text-gray-500 font-semibold leading-none">
-                        Rack Racking{group.entitas ? ` · ${group.entitas}` : ''}
+                        Rack Racking{group.entitasList.length ? ` · ${group.entitasList.join(' · ')}` : ''}
                       </p>
                       <p className="text-2xl font-black leading-tight">{group.baseRackId}</p>
                       <div
@@ -270,12 +285,20 @@ function LabelsPageContent() {
                   <div className="flex-1 min-w-0">
                     <p className="text-[10px] uppercase text-gray-500 font-semibold">Pallet Code</p>
                     <p className="text-2xl font-black leading-none mb-2">{label.rackId}</p>
-                    {label.entitas && (
-                      <>
-                        <p className="text-[10px] uppercase text-gray-500 font-semibold">Entitas</p>
-                        <p className="text-xs font-semibold mb-1">{label.entitas}</p>
-                      </>
-                    )}
+                    {(() => {
+                      const entList = label.entitasList?.length
+                        ? label.entitasList
+                        : label.entitas
+                          ? [label.entitas]
+                          : [];
+                      if (!entList.length) return null;
+                      return (
+                        <>
+                          <p className="text-[10px] uppercase text-gray-500 font-semibold">Entitas</p>
+                          <p className="text-xs font-semibold mb-1">{entList.join(' · ')}</p>
+                        </>
+                      );
+                    })()}
                     <p className="text-[10px] uppercase text-gray-500 font-semibold">SKU Name</p>
                     <p className="text-sm font-bold truncate mb-1">{label.skuName}</p>
                     <p className="text-[10px] uppercase text-gray-500 font-semibold">Zone / Area</p>

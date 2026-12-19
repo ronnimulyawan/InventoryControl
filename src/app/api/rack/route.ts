@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getStockDetail, getMasterMap, getRackLabels, getWarehouse, EntityFilter } from '@/lib/google-sheets';
+import { getStockDetail, getMasterMap, getRackLabels, getWarehouse, getLedger, EntityFilter } from '@/lib/google-sheets';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,10 +34,24 @@ export async function GET(request: Request) {
       }
 
       case 'labels': {
-        const [labels, warehouse] = await Promise.all([
+        const [labels, warehouse, ledger] = await Promise.all([
           getRackLabels(),
           getWarehouse(),
+          getLedger(),
         ]);
+
+        // Net qty per (rack, entitas) untuk mengetahui semua entitas yang
+        // benar-benar masih ada stoknya di dalam rak.
+        const netByRackEnt = new Map<string, Map<string, number>>();
+        for (const entry of ledger) {
+          if (!entry.rackId || !entry.entitas) continue;
+          let byEnt = netByRackEnt.get(entry.rackId);
+          if (!byEnt) {
+            byEnt = new Map<string, number>();
+            netByRackEnt.set(entry.rackId, byEnt);
+          }
+          byEnt.set(entry.entitas, (byEnt.get(entry.entitas) || 0) + entry.qtyIn);
+        }
 
         // Filter by entity
         const entityWarehouse = entity && entity !== 'ALL'
@@ -48,10 +62,23 @@ export async function GET(request: Request) {
 
         const filtered = labels
           .filter(l => entityRackIds.has(l.rackId))
-          .map(l => ({
-            ...l,
-            entitas: entityWarehouseMap.get(l.rackId)?.entitas || '',
-          }));
+          .map(l => {
+            const whEnt = entityWarehouseMap.get(l.rackId)?.entitas || '';
+            const entSet = new Set<string>();
+            if (whEnt) entSet.add(whEnt);
+            const stockEnts = netByRackEnt.get(l.rackId);
+            if (stockEnts) {
+              for (const [ent, qty] of stockEnts) {
+                if (qty > 0) entSet.add(ent);
+              }
+            }
+            const entitasList = [...entSet].filter(Boolean).sort();
+            return {
+              ...l,
+              entitas: whEnt || entitasList[0] || '',
+              entitasList,
+            };
+          });
 
         return NextResponse.json(filtered);
       }
