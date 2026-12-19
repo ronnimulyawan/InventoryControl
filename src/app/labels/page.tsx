@@ -281,7 +281,7 @@ function LabelsPageContent() {
       ) : (
         <>
           {rackingItems.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 print:grid-cols-3 print:gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 print:grid-cols-2 print:gap-3">
               {rackingItems.map(({ group }) => {
                 const direction = getRowDirection(group.baseRackId);
                 const ArrowIcon = direction === 'left' ? ArrowLeft : ArrowRight;
