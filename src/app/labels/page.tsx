@@ -281,14 +281,14 @@ function LabelsPageContent() {
       ) : (
         <>
           {rackingItems.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 print:grid-cols-2 print:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 print:grid-cols-2 print:max-w-[140mm] print:mx-auto print:justify-items-center print:gap-3">
               {rackingItems.map(({ group }) => {
                 const direction = getRowDirection(group.baseRackId);
                 const ArrowIcon = direction === 'left' ? ArrowLeft : ArrowRight;
                 return (
                   <div
                     key={`racking-${group.key}`}
-                    className="border-2 border-black rounded-lg bg-white text-black break-inside-avoid overflow-hidden flex flex-col"
+                    className="border-2 border-black rounded-lg bg-white text-black break-inside-avoid overflow-hidden flex flex-col print:w-[64mm]"
                   >
                     {/* Header baris: A0101 + arah panah */}
                     <div className="border-b-2 border-black px-2 py-1.5 text-center">
