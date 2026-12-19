@@ -17,6 +17,8 @@ export interface OutboundTransaction {
     qty: number;
     expiredDate: string;
     status: string;
+    zone?: string;
+    sequence?: number;
   }>;
   totalItems: number;
   totalQty: number;
@@ -88,6 +90,8 @@ export async function GET(request: Request) {
         qty: row.qtyPick,
         expiredDate: row.expiredDate || '-',
         status: row.status || '',
+        zone: row.zone || '',
+        sequence: row.sequence || 0,
       });
       tx.totalQty += row.qtyPick;
     }

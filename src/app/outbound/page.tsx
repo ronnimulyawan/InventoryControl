@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,8 @@ import {
   BadgeCheck,
   AlertCircle,
   RefreshCw,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { ENTITY_COLORS, PT_PATTERNS } from '@/lib/constants';
@@ -146,6 +148,7 @@ function OutboundPageContent() {
   const [operatorLists, setOperatorLists] = useState<any[]>([]);
   const [operatorLoading, setOperatorLoading] = useState(false);
   const [operatorRefreshKey, setOperatorRefreshKey] = useState(0);
+  const [expandedPl, setExpandedPl] = useState<string | null>(null);
   useEffect(() => {
     if (!isStockkeeper) return;
     let cancelled = false;
@@ -729,40 +732,99 @@ function OutboundPageContent() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {operatorLists.map((pl: any) => (
-                      <TableRow key={pl.pickingListNo} className="hover:bg-muted/40">
-                        <TableCell className="font-mono text-sm font-semibold">{pl.pickingListNo}</TableCell>
-                        <TableCell className="text-sm">
-                          <span className="font-medium">{pl.roNumber || '-'}</span>
-                          {(pl.customer || pl.branch) && (
-                            <span className="block text-xs text-muted-foreground">
-                              {pl.customer || ''}{pl.branch && pl.customer !== pl.branch ? ` (${pl.branch})` : ''}
-                            </span>
+                    {operatorLists.map((pl: any) => {
+                      const isOpen = expandedPl === pl.pickingListNo;
+                      const items: any[] = pl.items || [];
+                      return (
+                        <Fragment key={pl.pickingListNo}>
+                          <TableRow
+                            className="hover:bg-muted/40 cursor-pointer"
+                            onClick={() => setExpandedPl(isOpen ? null : pl.pickingListNo)}
+                            title="Klik untuk melihat semua item picking"
+                          >
+                            <TableCell className="font-mono text-sm font-semibold">
+                              <span className="inline-flex items-center gap-1.5">
+                                {isOpen ? (
+                                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                                ) : (
+                                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                )}
+                                {pl.pickingListNo}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-sm">
+                              <span className="font-medium">{pl.roNumber || '-'}</span>
+                              {(pl.customer || pl.branch) && (
+                                <span className="block text-xs text-muted-foreground">
+                                  {pl.customer || ''}{pl.branch && pl.customer !== pl.branch ? ` (${pl.branch})` : ''}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center text-sm">{pl.entitas || '-'}</TableCell>
+                            <TableCell className="text-sm whitespace-nowrap">
+                              {pl.date
+                                ? new Date(pl.date).toLocaleString('id-ID', {
+                                    day: '2-digit', month: 'short', year: 'numeric',
+                                    hour: '2-digit', minute: '2-digit',
+                                  })
+                                : '-'}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">{pl.totalItems ?? items.length}</TableCell>
+                            <TableCell className="text-right text-sm font-semibold">{pl.totalQty ?? 0}</TableCell>
+                            <TableCell className="text-center">
+                              <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${pl.status === 'CONFIRMED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
+                                {pl.status || '-'}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openChecklistFor(pl.pickingListNo);
+                                }}
+                              >
+                                Checklist
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                          {isOpen && (
+                            <TableRow className="bg-muted/20 hover:bg-muted/20">
+                              <TableCell colSpan={8} className="p-4">
+                                <div className="space-y-2">
+                                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Semua Item Picking ({items.length} item · total {pl.totalQty ?? 0} qty)
+                                  </p>
+                                  {items.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">Tidak ada item pada picking list ini.</p>
+                                  ) : (
+                                    <div className="grid gap-2">
+                                      {items.map((it: any, idx: number) => (
+                                        <div
+                                          key={`${pl.pickingListNo}-${it.rackId}-${it.skuName}-${idx}`}
+                                          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/40 px-3 py-2 text-sm"
+                                        >
+                                          <div className="min-w-0">
+                                            <p className="font-medium truncate">
+                                              {it.sequence ? `#${it.sequence} · ` : ''}{it.skuName}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                              Rak {it.rackId}{it.zone ? ` (${it.zone})` : ''} · Exp {it.expiredDate || '-'} · {it.status || '-'}
+                                            </p>
+                                          </div>
+                                          <span className="font-bold whitespace-nowrap">{it.qty} qty</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </TableCell>
+                            </TableRow>
                           )}
-                        </TableCell>
-                        <TableCell className="text-center text-sm">{pl.entitas || '-'}</TableCell>
-                        <TableCell className="text-sm whitespace-nowrap">
-                          {pl.date
-                            ? new Date(pl.date).toLocaleString('id-ID', {
-                                day: '2-digit', month: 'short', year: 'numeric',
-                                hour: '2-digit', minute: '2-digit',
-                              })
-                            : '-'}
-                        </TableCell>
-                        <TableCell className="text-right text-sm">{pl.totalItems ?? 0}</TableCell>
-                        <TableCell className="text-right text-sm font-semibold">{pl.totalQty ?? 0}</TableCell>
-                        <TableCell className="text-center">
-                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${pl.status === 'CONFIRMED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
-                            {pl.status || '-'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button size="sm" variant="outline" onClick={() => openChecklistFor(pl.pickingListNo)}>
-                            Checklist
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                        </Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
