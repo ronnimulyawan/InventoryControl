@@ -28,16 +28,23 @@ export async function GET(
     const roNumber = first.roNumber || '';
     const customer = first.customer || '';
     const branch = first.branch || '';
+    const outletNama = first.outletNama || customer || '';
+    const cluster =
+      first.cluster ||
+      (branch && branch !== outletNama && branch !== customer ? branch : '');
     const roDate = first.roDate || '';
 
     const wb = XLSX.utils.book_new();
     const wsData: (string | number)[][] = [];
 
     // --- HEADER BLOCK ---
-    wsData.push(['PICKING LIST', '', '', '', '', '']);
+    wsData.push([cluster ? `PICKING LIST - ${cluster}` : 'PICKING LIST', '', '', '', '', '']);
     wsData.push(['']);
-    wsData.push(['RO Number:', roNumber, '', 'Customer:', customer, '']);
-    wsData.push(['Branch:', branch, '', 'RO Date:', roDate, '']);
+    wsData.push(['RO Number:', roNumber, '', 'Tujuan Outlet:', outletNama || '-', '']);
+    wsData.push(['Cluster:', cluster || '-', '', 'RO Date:', roDate, '']);
+    if (branch && branch !== cluster) {
+      wsData.push(['Branch:', branch, '', '', '', '']);
+    }
     wsData.push(['Printed:', new Date().toLocaleString('id-ID'), '', 'Printed By:', 'AYODONG', '']);
     wsData.push(['']);
     wsData.push(['']);

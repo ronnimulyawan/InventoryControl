@@ -119,6 +119,7 @@ export default function PackingListClient() {
       ['Nomor DO', p.doNumber],
       ['Picking List', p.pickingListNo],
       ['Outlet', p.outletNama],
+      ['Cluster', p.cluster || '-'],
       ['Entitas', p.entitas],
       ['Dipacking Oleh', p.dibuatOleh],
       ['Status', p.status],
@@ -192,6 +193,7 @@ export default function PackingListClient() {
                       <TableHead>DO</TableHead>
                       <TableHead>Picking List</TableHead>
                       <TableHead>Outlet</TableHead>
+                      <TableHead>Cluster</TableHead>
                       <TableHead className="text-right">Total Qty</TableHead>
                       <TableHead>Picker</TableHead>
                       <TableHead>Status</TableHead>
@@ -205,6 +207,7 @@ export default function PackingListClient() {
                         <TableCell className="font-mono">{p.doNumber || '-'}</TableCell>
                         <TableCell className="font-mono">{p.pickingListNo}</TableCell>
                         <TableCell className="font-medium">{p.outletNama} <span className="text-muted-foreground">({p.entitas})</span></TableCell>
+                        <TableCell className="font-medium">{p.cluster || '-'}</TableCell>
                         <TableCell className="text-right">{p.totalQty.toLocaleString('id-ID')}</TableCell>
                         <TableCell>{p.dibuatOleh || '-'}</TableCell>
                         <TableCell>
@@ -237,7 +240,7 @@ export default function PackingListClient() {
           <DialogHeader>
             <DialogTitle className="font-mono">{selected?.packingNumber}</DialogTitle>
             <DialogDescription>
-              DO {selected?.doNumber || '-'} • Picking {selected?.pickingListNo} • {selected?.outletNama} ({selected?.entitas})
+              DO {selected?.doNumber || '-'} • Picking {selected?.pickingListNo} • Outlet {selected?.outletNama} ({selected?.entitas}) • Cluster {selected?.cluster || '-'}
             </DialogDescription>
           </DialogHeader>
           {selected && (
@@ -332,6 +335,7 @@ export default function PackingListClient() {
           <div style={{ fontSize: 13, marginBottom: 16 }}>
             <p style={{ margin: 0, fontWeight: 700 }}>Outlet Tujuan:</p>
             <p style={{ margin: '2px 0' }}>{selected.outletNama} ({selected.entitas})</p>
+            <p style={{ margin: 0 }}><strong>Cluster:</strong> {selected.cluster || '-'}</p>
             <p style={{ margin: 0 }}>Dipacking oleh: {selected.dibuatOleh || '-'} • Status: {selected.status.replace(/_/g, ' ')}</p>
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

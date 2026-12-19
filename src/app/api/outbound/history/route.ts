@@ -8,6 +8,9 @@ export interface OutboundTransaction {
   roNumber: string;
   customer: string;
   branch: string;
+  doNumber: string;
+  outletNama: string;
+  cluster: string;
   entitas: string;
   status: string;
   date: string;
@@ -75,6 +78,9 @@ export async function GET(request: Request) {
           roNumber: row.roNumber || '',
           customer: row.customer || '',
           branch: row.branch || '',
+          doNumber: row.doNumber || '',
+          outletNama: row.outletNama || row.customer || '',
+          cluster: row.cluster || '',
           entitas: row.entitas,
           status: row.status || 'COMPLETED',
           date: row.timestamp || row.roDate || '',

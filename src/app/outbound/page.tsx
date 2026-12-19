@@ -73,6 +73,8 @@ interface ConfirmedResult {
   roNumber: string;
   customer: string;
   branch: string;
+  cluster?: string;
+  outletNama?: string;
   roDate: string;
   ledgerEntries: number;
   allocations: AllocationResult[];
@@ -117,6 +119,7 @@ function OutboundPageContent() {
   const [roNumber, setRoNumber] = useState('');
   const [roCustomer, setRoCustomer] = useState('');
   const [roBranch, setRoBranch] = useState('');
+  const [roCluster, setRoCluster] = useState('');
   const [roDate, setRoDate] = useState(new Date().toISOString().slice(0, 10));
   const [roError, setRoError] = useState<string | null>(null);
 
@@ -382,6 +385,60 @@ function OutboundPageContent() {
     return best;
   }
 
+  function cleanPdfValue(v: string): string {
+    return v.replace(/\s+/g, ' ').replace(/^[\s:：\-=|]+|[\s|]+$/g, '').trim();
+  }
+
+  // Ambil nama cluster dari header PDF Accurate (mis. "BBT TRAGA 2").
+  function extractClusterFromPdf(cells: string[], fullText: string): string {
+    const headerCells = cells.slice(0, 60).join(' | ');
+    const sources = [headerCells, fullText.slice(0, 2500)];
+    for (const text of sources) {
+      const m = text.match(
+        /(?:cluster|klaster)[\s|:：=\-]*([A-Za-z0-9][A-Za-z0-9 ._\/&-]{2,45})/i
+      );
+      if (m) {
+        const val = cleanPdfValue(m[1]).split(/\s*\|\s*/)[0].trim();
+        if (val && !/^(bbt|bbb)$/i.test(val)) return val.toUpperCase();
+      }
+    }
+    for (const text of sources) {
+      const m = text.match(/\b(BBT|BBB)\s+(TRAGA(?:\s*\d+){0,2})\b/i);
+      if (m) {
+        return `${m[1].toUpperCase()} ${m[2].toUpperCase().replace(/\s+/g, ' ').trim()}`;
+      }
+    }
+    for (const cell of cells.slice(0, 60)) {
+      const c = cleanPdfValue(cell);
+      if (!c || c.length > 55) continue;
+      const m = c.match(
+        /^(?:cluster\s*[:：]?\s*)?((?:BBT|BBB)\s+[A-Z][A-Z0-9]*(?:\s+[A-Z0-9]+){0,3})$/i
+      );
+      if (m) {
+        const val = m[1].toUpperCase().replace(/\s+/g, ' ');
+        if (/TRAGA|CLUSTER|CABANG|OUTLET|\d/i.test(val)) return val;
+      }
+    }
+    return '';
+  }
+
+  // Ambil tujuan outlet dari header PDF Accurate.
+  function extractOutletFromPdf(cells: string[], fullText: string): string {
+    const text = cells.slice(0, 60).join(' | ') + ' | ' + fullText.slice(0, 2500);
+    const patterns = [
+      /(?:tujuan[\s|]*outlet|outlet[\s|]*tujuan|tujuan[\s|]*pengiriman|ship[\s|]*to|deliver[\s|]*to)[\s|:：=\-]*([^|\n]{2,60})/i,
+      /(?:outlet|customer|pelanggan)[\s|:：=\-]+([^|\n]{2,60})/i,
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (m) {
+        const val = cleanPdfValue(m[1]).split(/\s*\|\s*/)[0].trim();
+        if (val && !/^(bbt|bbb)$/i.test(val)) return val;
+      }
+    }
+    return '';
+  }
+
   // Parse PDF using pdfjs-dist with robust state-machine parser for Accurate exports
   async function parsePdf(file: File) {
     setParsing(true);
@@ -413,10 +470,14 @@ function OutboundPageContent() {
       const lines = fullText.split('\n').filter(l => l.trim().length > 3);
       const cells = lines.join(' | ').split('|').map(c => c.trim()).filter(c => c.length > 0);
 
-      // Try to extract RO metadata from the PDF header
+      // Try to extract RO metadata + cluster/outlet from the PDF header
       const headerText = cells.join(' ');
       const roMatch = headerText.match(/(?:No\.?\s*(?:SO|RO|Order)|SO|RO)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{4,})/i);
       if (roMatch && !roNumber) setRoNumber(roMatch[1].trim());
+      const clusterFromPdf = extractClusterFromPdf(cells, fullText);
+      const outletFromPdf = extractOutletFromPdf(cells, fullText);
+      if (clusterFromPdf) setRoCluster(clusterFromPdf);
+      if (outletFromPdf) setRoCustomer(outletFromPdf);
 
       const ent = entity === 'ALL' ? detected || 'BBB' : entity;
       const catalogRes = await fetch(`/api/sku?action=names${ent ? `&ent=${ent}` : ''}`);
@@ -564,6 +625,8 @@ function OutboundPageContent() {
           roNumber: roNumber.trim(),
           customer: roCustomer.trim(),
           branch: roBranch.trim(),
+          cluster: roCluster.trim(),
+          outletNama: roCustomer.trim() || roBranch.trim() || undefined,
           roDate,
           entitas: ent,
           doNumber: doContext || undefined,
@@ -579,6 +642,8 @@ function OutboundPageContent() {
         roNumber: data.roNumber,
         customer: data.customer,
         branch: data.branch,
+        cluster: data.cluster,
+        outletNama: data.outletNama,
         roDate: data.roDate,
         ledgerEntries: data.ledgerEntries,
         allocations,
@@ -637,6 +702,7 @@ function OutboundPageContent() {
     setRoNumber('');
     setRoCustomer('');
     setRoBranch('');
+    setRoCluster('');
     setRoDate(new Date().toISOString().slice(0, 10));
     setSuccess(null);
     setError(null);
@@ -737,13 +803,18 @@ function OutboundPageContent() {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="font-mono text-sm font-semibold break-all">{pl.pickingListNo}</p>
-                            {(pl.roNumber || pl.customer || pl.branch) && (
+                            {pl.cluster ? (
+                              <>
+                                <p className="text-sm font-bold leading-snug break-words">{pl.cluster}</p>
+                                <p className="font-mono text-[11px] text-muted-foreground break-all">{pl.pickingListNo}</p>
+                              </>
+                            ) : (
+                              <p className="font-mono text-sm font-semibold break-all">{pl.pickingListNo}</p>
+                            )}
+                            {(pl.outletNama || pl.customer || pl.roNumber) && (
                               <p className="mt-0.5 text-xs text-muted-foreground break-words">
-                                {pl.roNumber || '-'}
-                                {(pl.customer || pl.branch) && (
-                                  <> · {pl.customer || ''}{pl.branch && pl.customer !== pl.branch ? ` (${pl.branch})` : ''}</>
-                                )}
+                                {pl.outletNama || pl.customer || '-'}
+                                {pl.roNumber ? ` · RO ${pl.roNumber}` : ''}
                               </p>
                             )}
                           </div>
@@ -823,7 +894,7 @@ function OutboundPageContent() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>No Picking List</TableHead>
-                      <TableHead>RO / Customer</TableHead>
+                      <TableHead>Outlet / RO</TableHead>
                       <TableHead className="text-center">Entitas</TableHead>
                       <TableHead>Tanggal</TableHead>
                       <TableHead className="text-right">Item</TableHead>
@@ -843,22 +914,31 @@ function OutboundPageContent() {
                             onClick={() => setExpandedPl(isOpen ? null : pl.pickingListNo)}
                             title="Klik untuk melihat semua item picking"
                           >
-                            <TableCell className="font-mono text-sm font-semibold">
+                            <TableCell className="text-sm font-semibold">
                               <span className="inline-flex items-center gap-1.5">
                                 {isOpen ? (
                                   <ChevronUp className="h-4 w-4 text-muted-foreground" />
                                 ) : (
                                   <ChevronDown className="h-4 w-4 text-muted-foreground" />
                                 )}
-                                {pl.pickingListNo}
+                                <span>
+                                  {pl.cluster ? (
+                                    <>
+                                      <span className="block font-bold leading-snug">{pl.cluster}</span>
+                                      <span className="block font-mono text-[11px] font-normal text-muted-foreground">
+                                        {pl.pickingListNo}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="font-mono">{pl.pickingListNo}</span>
+                                  )}
+                                </span>
                               </span>
                             </TableCell>
                             <TableCell className="text-sm">
-                              <span className="font-medium">{pl.roNumber || '-'}</span>
-                              {(pl.customer || pl.branch) && (
-                                <span className="block text-xs text-muted-foreground">
-                                  {pl.customer || ''}{pl.branch && pl.customer !== pl.branch ? ` (${pl.branch})` : ''}
-                                </span>
+                              <span className="font-medium">{pl.outletNama || pl.customer || '-'}</span>
+                              {pl.roNumber && (
+                                <span className="block text-xs text-muted-foreground">RO {pl.roNumber}</span>
                               )}
                             </TableCell>
                             <TableCell className="text-center text-sm">{pl.entitas || '-'}</TableCell>
@@ -937,7 +1017,7 @@ function OutboundPageContent() {
           <Card id="operator-checklist" className="border-primary/30">
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center justify-between flex-wrap gap-2">
-                <span>Checklist Picker — <span className="font-mono">{checklist.pickingListNo}</span></span>
+                <span>Checklist Picker — <span className="font-mono">{checklist.cluster || checklist.pickingListNo}</span></span>
                 <span className="text-sm font-normal text-muted-foreground">
                   {checklist.items.filter((i: any) => i.picked).length} dari {checklist.items.length} item disiapkan
                 </span>
@@ -948,7 +1028,7 @@ function OutboundPageContent() {
                   : checklist.customer
                     ? `Customer: ${checklist.customer}`
                     : 'Picking umum'}
-                {checklist.doNumber ? ` • DO ${checklist.doNumber}` : ''} • Status picking: {checklist.headerStatus}
+                {checklist.cluster ? ` • Picking ${checklist.pickingListNo}` : ''}{checklist.doNumber ? ` • DO ${checklist.doNumber}` : ''} • Status picking: {checklist.headerStatus}
               </p>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1124,7 +1204,7 @@ function OutboundPageContent() {
         <Card className="border-primary/30">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center justify-between flex-wrap gap-2">
-              <span>Checklist Picker — <span className="font-mono">{checklist.pickingListNo}</span></span>
+              <span>Checklist Picker — <span className="font-mono">{checklist.cluster || checklist.pickingListNo}</span></span>
               <span className="text-sm font-normal text-muted-foreground">
                 {checklist.items.filter((i: any) => i.picked).length} dari {checklist.items.length} item disiapkan
               </span>
@@ -1135,7 +1215,7 @@ function OutboundPageContent() {
                 : checklist.customer
                   ? `Customer: ${checklist.customer}`
                   : 'Picking umum'}
-              {checklist.doNumber ? ` • DO ${checklist.doNumber}` : ''} • Status picking: {checklist.headerStatus}
+              {checklist.cluster ? ` • Picking ${checklist.pickingListNo}` : ''}{checklist.doNumber ? ` • DO ${checklist.doNumber}` : ''} • Status picking: {checklist.headerStatus}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -1201,7 +1281,8 @@ function OutboundPageContent() {
           <CardHeader>
             <CardTitle className="flex items-center justify-between flex-wrap gap-2">
               <span className="flex items-center gap-2 text-emerald-700">
-                <CheckCircle2 className="h-5 w-5" /> Picking List Berhasil Dibuat
+                <CheckCircle2 className="h-5 w-5" />{' '}
+                {confirmed.cluster ? `Picking List — ${confirmed.cluster}` : 'Picking List Berhasil Dibuat'}
               </span>
               <div className="flex gap-2">
                 <Button data-file-action onClick={handleExportExcel} className="bg-emerald-600 hover:bg-emerald-700">
@@ -1218,7 +1299,7 @@ function OutboundPageContent() {
           </CardHeader>
           <CardContent className="space-y-4">
             {/* RO Header Details */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-lg bg-muted/50">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 p-4 rounded-lg bg-muted/50">
               <div>
                 <p className="text-xs text-muted-foreground">Picking List No</p>
                 <p className="font-mono font-semibold">{confirmed.pickingListNo}</p>
@@ -1228,8 +1309,12 @@ function OutboundPageContent() {
                 <p className="font-semibold">{confirmed.roNumber}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Customer / Branch</p>
-                <p className="font-semibold">{confirmed.customer || '-'} {confirmed.branch ? `(${confirmed.branch})` : ''}</p>
+                <p className="text-xs text-muted-foreground">Tujuan Outlet</p>
+                <p className="font-semibold">{confirmed.outletNama || confirmed.customer || '-'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Cluster</p>
+                <p className="font-semibold">{confirmed.cluster || '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">RO Date</p>
@@ -1342,6 +1427,16 @@ function OutboundPageContent() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
+                {(roCluster || roCustomer) && (
+                  <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+                    {roCluster && (
+                      <span>Cluster: <b className="text-foreground">{roCluster}</b></span>
+                    )}
+                    {roCustomer && (
+                      <span>Tujuan Outlet: <b className="text-foreground">{roCustomer}</b></span>
+                    )}
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
@@ -1519,14 +1614,23 @@ function OutboundPageContent() {
                 autoFocus
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="ro-cluster">Cluster (Judul Picking List)</Label>
+              <Input
+                id="ro-cluster"
+                value={roCluster}
+                onChange={(e) => setRoCluster(e.target.value)}
+                placeholder="mis. BBT TRAGA 2"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="ro-customer">Customer</Label>
+                <Label htmlFor="ro-customer">Tujuan Outlet / Customer</Label>
                 <Input
                   id="ro-customer"
                   value={roCustomer}
                   onChange={(e) => setRoCustomer(e.target.value)}
-                  placeholder="mis. PT Bangor Berkembang Bersama"
+                  placeholder="mis. Outlet Tujuan"
                 />
               </div>
               <div className="space-y-2">

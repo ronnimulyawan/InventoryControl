@@ -31,6 +31,8 @@ export async function POST(request: Request) {
     const roNumber = body.roNumber?.trim() || '';
     const customer = body.customer?.trim() || '';
     const branch = body.branch?.trim() || '';
+    const cluster = String(body.cluster || '').trim();
+    const outletInput = String(body.outletNama || '').trim();
     const roDate = body.roDate?.trim() || new Date().toISOString().slice(0, 10);
     const entitas = body.entitas as 'BBB' | 'BBT' | undefined;
     const doNumber = String(body.doNumber || '').trim().toUpperCase();
@@ -217,15 +219,17 @@ export async function POST(request: Request) {
     }
 
     // --- 2. Create the picking list + items ---
+    const outletFinal = outletInput || customer || branch || undefined;
     await createPickingList({
       pickingListNo,
       roNumber,
-      customer,
+      customer: customer || outletFinal || '',
       branch,
       roDate,
       entitas,
       doNumber: doNumber || undefined,
-      outletNama: doNumber ? (customer || branch || undefined) : undefined,
+      outletNama: outletFinal,
+      cluster: cluster || undefined,
       allocations,
     });
 
@@ -243,8 +247,10 @@ export async function POST(request: Request) {
       pickingListNo,
       ledgerEntries,
       roNumber,
-      customer,
+      customer: customer || outletFinal || '',
       branch,
+      cluster,
+      outletNama: outletFinal || '',
       roDate,
       message: `Picking List ${pickingListNo} dibuat untuk RO ${roNumber} dengan ${ledgerEntries} entri (FEFO validated).`,
     });

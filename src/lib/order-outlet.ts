@@ -67,6 +67,8 @@ export interface PickingChecklist {
   roNumber: string;
   customer: string;
   branch: string;
+  /** Nama cluster (judul picking list), jika ada. */
+  cluster: string;
   entitas: string;
   headerStatus: string;
   items: PickingCheckItem[];
@@ -87,6 +89,8 @@ export interface PackingList {
   pickingListNo: string;
   outletId: string | null;
   outletNama: string;
+  /** Nama cluster tujuan (dari picking list). */
+  cluster: string;
   entitas: string;
   status: 'SIAP_KIRIM' | 'TERKIRIM';
   dibuatOleh: string;
@@ -518,13 +522,26 @@ export async function getPickingChecklist(
       };
     });
 
+  const headerCustomer = _str((header as any).customer);
+  const headerBranch = _str((header as any).branch);
+  const headerOutlet = _str((header as any).outlet_nama);
+  const explicitCluster = _str((header as any).cluster);
+  const cluster =
+    explicitCluster ||
+    (headerBranch &&
+    headerBranch !== headerOutlet &&
+    headerBranch !== headerCustomer
+      ? headerBranch
+      : '');
+
   return {
     pickingListNo,
     doNumber: _str((header as any).do_number),
-    outletNama: _str((header as any).outlet_nama),
+    outletNama: headerOutlet || headerCustomer || '',
     roNumber: _str((header as any).ro_number),
-    customer: _str((header as any).customer),
-    branch: _str((header as any).branch),
+    customer: headerCustomer,
+    branch: headerBranch,
+    cluster,
     entitas,
     headerStatus: _str((header as any).status) || 'PENDING',
     items,
@@ -568,14 +585,30 @@ export async function setPickingItemPicked(
 // Packing list (hasil generate picker)
 // ============================================================================
 
-function mapPacking(r: any, itemRows: any[]): PackingList {
+function mapPacking(r: any, itemRows: any[], plMeta?: any): PackingList {
+  const rawOutlet = _str(r.outlet_nama);
+  const metaOutlet = _str(plMeta?.outlet_nama) || _str(plMeta?.customer);
+  const outletNama =
+    rawOutlet && rawOutlet !== '-'
+      ? rawOutlet
+      : metaOutlet || rawOutlet || '-';
+  const branch = _str(plMeta?.branch);
+  const customer = _str(plMeta?.customer);
+  const metaOutletRaw = _str(plMeta?.outlet_nama);
+  const explicitCluster = _str(plMeta?.cluster);
+  const cluster =
+    explicitCluster ||
+    (branch && branch !== outletNama && branch !== customer && branch !== metaOutletRaw
+      ? branch
+      : '');
   return {
     id: _str(r.id),
     packingNumber: _str(r.packing_number),
     doNumber: _str(r.do_number),
     pickingListNo: _str(r.picking_list_no),
     outletId: r.outlet_id ? _str(r.outlet_id) : null,
-    outletNama: _str(r.outlet_nama),
+    outletNama,
+    cluster,
     entitas: _str(r.entitas).toUpperCase() || 'BBB',
     status: (_str(r.status) === 'TERKIRIM' ? 'TERKIRIM' : 'SIAP_KIRIM') as PackingList['status'],
     dibuatOleh: _str(r.dibuat_oleh),
@@ -605,7 +638,36 @@ async function fetchPackingsWithItems(rows: any[]): Promise<PackingList[]> {
     if (!byPacking.has(key)) byPacking.set(key, []);
     byPacking.get(key)!.push(it);
   }
-  return rows.map((r) => mapPacking(r, byPacking.get(_str(r.id)) || []));
+
+  // Ambil metadata picking list (outlet & cluster) untuk melengkapi data lama
+  // yang outlet_nama-nya kosong.
+  const pickingNos = [...new Set(rows.map((r) => _str(r.picking_list_no)).filter(Boolean))];
+  const plByNo = new Map<string, any>();
+  if (pickingNos.length) {
+    const plRes = await supabaseAdmin
+      .from('picking_list')
+      .select('picking_list_no, customer, branch, outlet_nama, cluster')
+      .in('picking_list_no', pickingNos);
+    let plRows: any[] = plRes.data || [];
+    if (plRes.error) {
+      // Kolom cluster belum ada (migrasi belum diterapkan) — pakai kolom dasar.
+      const fallback = await supabaseAdmin
+        .from('picking_list')
+        .select('picking_list_no, customer, branch, outlet_nama')
+        .in('picking_list_no', pickingNos);
+      plRows = fallback.data || [];
+      assertOk(fallback.error, 'picking_list');
+    }
+    for (const pl of plRows) plByNo.set(_str(pl.picking_list_no), pl);
+  }
+
+  return rows.map((r) =>
+    mapPacking(
+      r,
+      byPacking.get(_str(r.id)) || [],
+      plByNo.get(_str(r.picking_list_no))
+    )
+  );
 }
 
 export async function getPackingLists(limit = 200): Promise<PackingList[]> {
@@ -653,7 +715,10 @@ export async function createPackingFromPicking(
     }
   }
   const outletNama =
-    doOrder?.outletNama || checklist.outletNama || checklist.customer || checklist.branch || '-';
+    doOrder?.outletNama ||
+    checklist.outletNama ||
+    checklist.customer ||
+    '-';
 
   const totalQty = pickedItems.reduce((s, i) => s + i.qtyPicked, 0);
 

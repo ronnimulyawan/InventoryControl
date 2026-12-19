@@ -1977,6 +1977,9 @@ export interface PickingListRow {
   roNumber: string;
   customer: string;
   branch: string;
+  doNumber: string;
+  outletNama: string;
+  cluster: string;
   roDate: string;
   rackId: string;
   skuName: string;
@@ -2003,6 +2006,8 @@ export async function createPickingList(header: {
   /** Nomor DO dari Order Outlet (opsional) + nama outlet tujuan. */
   doNumber?: string;
   outletNama?: string;
+  /** Nama cluster (judul picking list, mis. "BBT TRAGA 2"). */
+  cluster?: string;
   allocations: Array<{
     rackId: string;
     skuName: string;
@@ -2022,12 +2027,14 @@ export async function createPickingList(header: {
       entitas: header.entitas,
     };
     if (withDetails) {
+      const outlet = header.outletNama || header.customer || '';
       row.ro_number = header.roNumber || '';
-      row.customer = header.customer || '';
-      row.branch = header.branch || '';
+      row.customer = header.customer || outlet || '';
+      // Cluster disimpan di kolom branch (kompatibel tanpa migrasi baru).
+      row.branch = header.cluster || header.branch || '';
       row.ro_date = header.roDate ? header.roDate.slice(0, 10) : null;
       if (header.doNumber) row.do_number = header.doNumber;
-      if (header.outletNama) row.outlet_nama = header.outletNama;
+      if (outlet) row.outlet_nama = outlet;
     }
     const { data: pl, error } = await supabaseAdmin
       .from('picking_list')
@@ -2112,12 +2119,24 @@ export async function getPickingListRows(pickingListNo?: string): Promise<Pickin
   });
   const rows: PickingListRow[] = sortedItems.map((it: any, idx: number) => {
     const h = headerMap.get(it.picking_list_id) as any;
+    const headerCustomer = _str(h?.customer);
+    const headerBranch = _str(h?.branch);
+    const headerOutlet = _str(h?.outlet_nama);
+    const explicitCluster = _str(h?.cluster);
+    const cluster =
+      explicitCluster ||
+      (headerBranch && headerBranch !== headerOutlet && headerBranch !== headerCustomer
+        ? headerBranch
+        : '');
     return {
       itemId: _str(it.id),
       pickingListNo: _str(h?.picking_list_no),
       roNumber: _str(h?.ro_number),
-      customer: _str(h?.customer),
-      branch: _str(h?.branch),
+      customer: headerCustomer,
+      branch: headerBranch,
+      doNumber: _str(h?.do_number),
+      outletNama: headerOutlet,
+      cluster,
       roDate: h?.ro_date ? toDateOnly(h.ro_date) : toDateOnly(h?.created_at),
       rackId: _str(it.rack_id),
       skuName: _str(it.sku_name),
