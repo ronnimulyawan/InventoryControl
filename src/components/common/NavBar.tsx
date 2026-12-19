@@ -53,6 +53,7 @@ import { useEntity } from '@/hooks/useEntity';
 import { useSidebar } from '@/components/common/SidebarContext';
 import { ENTITY_OPTIONS, ENTITY_COLORS } from '@/lib/constants';
 import { useNativeApp } from '@/hooks/useNativeApp';
+import { useAndroidBack } from '@/hooks/useAndroidBack';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -205,6 +206,11 @@ export function NavBar() {
   const [entityMenuOpen, setEntityMenuOpen] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
+  // Tombol back Android: tutup menu/dropdown/sheet yang terbuka lebih dulu.
+  useAndroidBack(mobileOpen, () => setMobileOpen(false));
+  useAndroidBack(entityMenuOpen, () => setEntityMenuOpen(false));
+  useAndroidBack(userMenuOpen, () => setUserMenuOpen(false));
+
   const userMenuRef = useRef<HTMLDivElement>(null);
   const entityMenuRef = useRef<HTMLDivElement>(null);
   const nativeEntityRef = useRef<HTMLDivElement>(null);
@@ -245,6 +251,9 @@ export function NavBar() {
   const [profSaving, setProfSaving] = useState(false);
   const [profMsg, setProfMsg] = useState<string | null>(null);
   const [myAvatar, setMyAvatar] = useState('');
+
+  useAndroidBack(lainnyaOpen, () => setLainnyaOpen(false));
+  useAndroidBack(profileOpen, () => setProfileOpen(false));
 
   // Filter sections and items by role + apply menu customization (labels & order)
   const menuCustom = (() => {

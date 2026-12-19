@@ -26,6 +26,7 @@ import {
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { useNativeApp } from '@/hooks/useNativeApp';
+import { useAndroidBack } from '@/hooks/useAndroidBack';
 
 interface StagedLot {
   skuName: string;
@@ -46,6 +47,7 @@ export default function StagingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLot, setActionLot] = useState<StagedLot | null>(null);
+  useAndroidBack(actionLot !== null, () => setActionLot(null));
 
   // Placement dialog state
   const [selected, setSelected] = useState<StagedLot | null>(null);

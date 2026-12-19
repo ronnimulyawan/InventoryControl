@@ -1,7 +1,12 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import {
+  dispatchEscapeKey,
+  findOpenRadixOverlay,
+  runRegisteredBackHandlers,
+} from '@/hooks/useAndroidBack';
 import { NavBar } from '@/components/common/NavBar';
 import { SidebarProvider, useSidebar } from '@/components/common/SidebarContext';
 import { cn } from '@/lib/utils';
@@ -12,6 +17,51 @@ function ShellBody({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isLogin = pathname === '/login';
   const { collapsed } = useSidebar();
+  // Stack navigasi internal untuk tombol back Android.
+  const navStackRef = useRef<string[]>([]);
+  const backInProgressRef = useRef(false);
+
+  useEffect(() => {
+    if (!pathname) return;
+    if (pathname === '/login') {
+      navStackRef.current = [];
+      return;
+    }
+    if (backInProgressRef.current) {
+      backInProgressRef.current = false;
+      return;
+    }
+    const stack = navStackRef.current;
+    if (stack[stack.length - 1] !== pathname) stack.push(pathname);
+  }, [pathname]);
+
+  // Tombol back HP Android (dipanggil dari MainActivity via window.__handleAndroidBack).
+  useEffect(() => {
+    const handler = () => {
+      // 1) Tutup menu / overlay / sheet yang sedang terbuka.
+      if (runRegisteredBackHandlers()) return true;
+      // 2) Tutup Dialog/Select/Menu Radix yang terbuka (via Escape).
+      if (findOpenRadixOverlay()) {
+        dispatchEscapeKey();
+        return true;
+      }
+      // 3) Kembali ke halaman sebelumnya di dalam aplikasi.
+      if (navStackRef.current.length > 1) {
+        navStackRef.current.pop();
+        backInProgressRef.current = true;
+        window.history.back();
+        return true;
+      }
+      // 4) Tidak ada yang bisa ditutup/dikembalikan -> biarkan aplikasi keluar.
+      return false;
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__handleAndroidBack = handler;
+    return () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((window as any).__handleAndroidBack === handler) delete (window as any).__handleAndroidBack;
+    };
+  }, [pathname]);
 
   return (
     <div className="min-h-screen flex w-full">
