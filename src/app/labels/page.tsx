@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, ArrowRight, Loader2, Printer, QrCode, Globe } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, Loader2, Printer, QrCode, Globe } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
 
@@ -41,6 +41,15 @@ const LEVEL_POSITION: Record<RackLevel, string> = {
 
 // Urutan tampilan dari atas ke bawah: C (atas) -> B (tengah) -> A (bawah)
 const LEVEL_ORDER: RackLevel[] = ['C', 'B', 'A'];
+
+function todayJakarta(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
 
 /**
  * Arah panah per baris racking:
@@ -174,6 +183,62 @@ function LabelsPageContent() {
     window.print();
   }
 
+  async function handleDownloadExcel() {
+    if (!displayItems.length) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const rows: (string | number)[][] = [
+      ['Tipe', 'Baris / Rak', 'Level', 'Posisi', 'Kode Rak', 'Arah', 'Entitas', 'SKU Name', 'QR URL', 'QR Image URL'],
+    ];
+
+    for (const item of displayItems) {
+      if (item.type === 'racking') {
+        const { group } = item;
+        const direction = getRowDirection(group.baseRackId);
+        for (const { level, label } of group.levels) {
+          const qrTarget = `${origin}/inbound/scan/${encodeURIComponent(label.rackId)}`;
+          rows.push([
+            'RACKING',
+            group.baseRackId,
+            level,
+            LEVEL_POSITION[level],
+            label.rackId,
+            direction === 'left' ? 'Kiri' : 'Kanan',
+            group.entitasList.join(' · '),
+            label.skuName,
+            qrTarget,
+            qrImageUrl(label.rackId),
+          ]);
+        }
+      } else {
+        const { label } = item;
+        const entList = label.entitasList?.length
+          ? label.entitasList
+          : label.entitas
+            ? [label.entitas]
+            : [];
+        rows.push([
+          'SINGLE',
+          label.rackId,
+          '-',
+          '-',
+          label.rackId,
+          '-',
+          entList.join(' · '),
+          label.skuName,
+          `${origin}/inbound/scan/${encodeURIComponent(label.rackId)}`,
+          qrImageUrl(label.rackId),
+        ]);
+      }
+    }
+
+    const XLSX = await import('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [12, 14, 8, 10, 12, 8, 18, 30, 48, 60].map((wch) => ({ wch }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Label Rak');
+    XLSX.writeFile(wb, `Label-Rak-${entityLabel.replace(/\s+/g, '-')}-${todayJakarta()}.xlsx`);
+  }
+
   function qrImageUrl(rackId: string) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const url = `${origin}/inbound/scan/${encodeURIComponent(rackId)}`;
@@ -188,7 +253,10 @@ function LabelsPageContent() {
             <QrCode className="h-6 w-6" /> Rack Labeling
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" onClick={handleDownloadExcel} disabled={loading || displayItems.length === 0}>
+            <Download className="mr-2 h-4 w-4" /> Download Excel
+          </Button>
           <Button onClick={handlePrint} disabled={loading}>
             <Printer className="mr-2 h-4 w-4" /> Cetak Semua Label
           </Button>
