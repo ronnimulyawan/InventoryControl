@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useEntity } from '@/hooks/useEntity';
+import { useNativeApp } from '@/hooks/useNativeApp';
 import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -74,6 +75,7 @@ function InventoryContent() {
   // Entity follows the global sidebar selector (no per-page chooser).
   const { entity: entityFilter } = useEntity();
   const { data: session } = useSession();
+  const isNativeApp = useNativeApp();
   const isSuperAdmin = (session?.user as any)?.role === 'super-admin';
   const [asOfDate, setAsOfDate] = useState(todayStr());
   const [search, setSearch] = useState('');
@@ -453,7 +455,7 @@ function InventoryContent() {
       {/* Filters */}
       <Card>
         <CardContent className="pt-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
             <div className="space-y-2">
               <Label>Entitas Aktif</Label>
               <div className="flex h-9 items-center gap-2 rounded-md border border-input bg-muted/40 px-3 text-sm">
@@ -553,6 +555,81 @@ function InventoryContent() {
                 Coba pilih tanggal lain, atau pastikan terdapat transaksi
                 inbound sebelum tanggal tersebut.
               </p>
+            </div>
+          ) : isNativeApp ? (
+            <div className="space-y-2.5">
+              {lots.map((lot, idx) => (
+                <div
+                  key={`${lot.skuName}-${lot.rackId}-${lot.expiredDate}-${idx}`}
+                  className="rounded-xl border border-border bg-card/70 p-3 cursor-pointer active:bg-accent/50 transition-colors"
+                  onClick={() => openDetail(lot)}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary cursor-pointer"
+                        checked={selectedKeys.has(lotKey(lot))}
+                        onChange={() => toggleSelectLot(lot)}
+                        aria-label={`Pilih ${lot.skuName} di rak ${lot.rackId}`}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[15px] font-semibold leading-snug break-words">
+                          {lot.skuName}
+                        </p>
+                        <span className="shrink-0 rounded-lg border border-primary/30 bg-primary/15 px-2 py-0.5 text-sm font-bold text-primary">
+                          {lot.qty.toLocaleString('id-ID')}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span className="font-mono">#{idx + 1}</span>
+                        <span className="font-mono">SKU: {lot.skuId || '-'}</span>
+                        <span className="font-mono">
+                          Rak: <span className="font-semibold text-foreground">{lot.rackId}</span>
+                        </span>
+                        <span>Entitas: {lot.entitas}</span>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <span className={`text-xs ${expClass(lot)}`}>
+                          Exp: {formatDateLong(lot.expiredDate)}
+                        </span>
+                        {lot.expiredDate !== '-' && (
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {lot.daysToExpiry < 0
+                              ? `Lewat ${Math.abs(lot.daysToExpiry)} hari`
+                              : `${lot.daysToExpiry} hari lagi`}
+                          </span>
+                        )}
+                      </div>
+                      {isSuperAdmin && (
+                        <div className="mt-2.5 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openTransfer(lot)}
+                            className="flex-1 gap-1.5"
+                          >
+                            <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => {
+                              setDeleteLot(lot);
+                              setDeleteError(null);
+                            }}
+                            className="flex-1 gap-1.5"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Hapus
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <div className="overflow-x-auto max-h-[560px] overflow-y-auto rounded-lg border border-border">
