@@ -309,7 +309,7 @@ export function NavBar() {
   ];
 
   // Menu bawah minimal untuk aplikasi Android (Stock Keeper/Checker/Inbound):
-  // Staging Inbound, Inventory, Outbound, Stock Opname, Lainnya.
+  // Staging Inbound, Inventory, Packing List, Stock Opname, Lainnya.
   const nativeBottomItems = [
     { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound/staging') },
     { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
@@ -343,7 +343,14 @@ export function NavBar() {
               { href: '/packing-list', icon: PackageCheck, label: 'Packing', active: pathname.startsWith('/packing-list') },
               { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
             ]
-          : nativeBottomItems;
+          : role === 'operator'
+            ? [
+                { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound/staging') },
+                { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
+                { href: '/packing-list', icon: PackageCheck, label: 'Packing List', active: pathname.startsWith('/packing-list') },
+                { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
+              ]
+            : nativeBottomItems;
 
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
