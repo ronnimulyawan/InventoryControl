@@ -153,6 +153,7 @@ function LabelsPageContent() {
   const { entity, badge } = useEntity();
   const [labels, setLabels] = useState<RackLabel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
   const displayItems = buildDisplayItems(labels);
@@ -183,60 +184,237 @@ function LabelsPageContent() {
     window.print();
   }
 
-  async function handleDownloadExcel() {
-    if (!displayItems.length) return;
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const rows: (string | number)[][] = [
-      ['Tipe', 'Baris / Rak', 'Level', 'Posisi', 'Kode Rak', 'Arah', 'Entitas', 'SKU Name', 'QR URL', 'QR Image URL'],
-    ];
+  async function handleDownloadPdf() {
+    if (!displayItems.length || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const [jspdfMod, qrcodeMod] = await Promise.all([import('jspdf'), import('qrcode')]);
+      const { jsPDF } = jspdfMod;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const qrcode: any = qrcodeMod;
+      const toDataURL: (text: string, opts?: Record<string, unknown>) => Promise<string> =
+        qrcode.toDataURL || qrcode.default?.toDataURL;
 
-    for (const item of displayItems) {
-      if (item.type === 'racking') {
-        const { group } = item;
-        const direction = getRowDirection(group.baseRackId);
-        for (const { level, label } of group.levels) {
-          const qrTarget = `${origin}/inbound/scan/${encodeURIComponent(label.rackId)}`;
-          rows.push([
-            'RACKING',
-            group.baseRackId,
-            level,
-            LEVEL_POSITION[level],
-            label.rackId,
-            direction === 'left' ? 'Kiri' : 'Kanan',
-            group.entitasList.join(' · '),
-            label.skuName,
-            qrTarget,
-            qrImageUrl(label.rackId),
-          ]);
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const qrCache = new Map<string, string>();
+      const getQr = async (rackId: string) => {
+        const cached = qrCache.get(rackId);
+        if (cached) return cached;
+        const url = `${origin}/inbound/scan/${encodeURIComponent(rackId)}`;
+        const dataUrl = await toDataURL(url, {
+          margin: 1,
+          width: 240,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#000000', light: '#ffffff' },
+        });
+        qrCache.set(rackId, dataUrl);
+        return dataUrl;
+      };
+
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const pageW = 210;
+      let hasPage = false;
+      const nextPageIfNeeded = () => {
+        if (!hasPage) {
+          hasPage = true;
+          return;
         }
-      } else {
-        const { label } = item;
+        pdf.addPage();
+      };
+
+      const truncateText = (text: string, maxWidth: number, fontSize: number, bold = false) => {
+        pdf.setFont('helvetica', bold ? 'bold' : 'normal');
+        pdf.setFontSize(fontSize);
+        if (pdf.getTextWidth(text) <= maxWidth) return text;
+        let out = text;
+        while (out.length > 1 && pdf.getTextWidth(`${out}...`) > maxWidth) out = out.slice(0, -1);
+        return `${out}...`;
+      };
+
+      const drawArrow = (cx: number, cy: number, dir: 'left' | 'right', len = 6) => {
+        const x1 = dir === 'left' ? cx + len / 2 : cx - len / 2;
+        const x2 = dir === 'left' ? cx - len / 2 : cx + len / 2;
+        const head = 2.1;
+        const dirSign = dir === 'left' ? 1 : -1;
+        pdf.setDrawColor(0);
+        pdf.setLineWidth(0.6);
+        pdf.line(x1, cy, x2, cy);
+        pdf.line(x2, cy, x2 + dirSign * head, cy - head / 1.2);
+        pdf.line(x2, cy, x2 + dirSign * head, cy + head / 1.2);
+      };
+
+      // ---------- RACKING LABELS: 2 kolom x 2 baris per halaman ----------
+      const groups = rackingItems.map((it) => it.group);
+      const CARD_W = 64;
+      const CARD_H = 118;
+      const COL_GAP = 12;
+      const ROW_GAP = 6;
+      const gridStartX = (pageW - (CARD_W * 2 + COL_GAP)) / 2;
+      const gridStartY = 10;
+
+      for (let i = 0; i < groups.length; i++) {
+        const pos = i % 4;
+        if (pos === 0) nextPageIfNeeded();
+        const col = pos % 2;
+        const row = Math.floor(pos / 2);
+        const x = gridStartX + col * (CARD_W + COL_GAP);
+        const y = gridStartY + row * (CARD_H + ROW_GAP);
+        const group = groups[i];
+        const direction = getRowDirection(group.baseRackId);
+
+        pdf.setDrawColor(0);
+        pdf.setLineWidth(0.5);
+        pdf.roundedRect(x, y, CARD_W, CARD_H, 2, 2);
+
+        // Header
+        const headerH = 21;
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(6);
+        pdf.setTextColor(110);
+        const entText = group.entitasList.length ? ` · ${group.entitasList.join(' · ')}` : '';
+        pdf.text(`RACK RACKING${entText}`, x + CARD_W / 2, y + 4.2, { align: 'center' });
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(17);
+        pdf.setTextColor(0);
+        pdf.text(group.baseRackId, x + CARD_W / 2, y + 12.2, { align: 'center' });
+        drawArrow(x + CARD_W / 2 - 9, y + 17, direction, 6.5);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(6.5);
+        pdf.setTextColor(80);
+        pdf.text(direction === 'left' ? 'KIRI' : 'KANAN', x + CARD_W / 2 - 4.5, y + 18.8, { align: 'left' });
+        pdf.setDrawColor(0);
+        pdf.setLineWidth(0.6);
+        pdf.line(x, y + headerH, x + CARD_W, y + headerH);
+
+        // 3 level rows
+        const levelH = (CARD_H - headerH) / 3;
+        for (let li = 0; li < group.levels.length; li++) {
+          const { level, label } = group.levels[li];
+          const ly = y + headerH + li * levelH;
+          if (li > 0) {
+            pdf.setDrawColor(140);
+            pdf.setLineWidth(0.3);
+            pdf.setLineDashPattern([1.2, 1.2], 0);
+            pdf.line(x, ly, x + CARD_W, ly);
+            pdf.setLineDashPattern([], 0);
+            pdf.setDrawColor(0);
+          }
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(5.8);
+          pdf.setTextColor(120);
+          pdf.text(`LEVEL ${level} · ${LEVEL_POSITION[level].toUpperCase()}`, x + CARD_W / 2, ly + 3.8, {
+            align: 'center',
+          });
+
+          const qrData = await getQr(label.rackId);
+          const qrSize = 17.5;
+          const qrX = x + (CARD_W - qrSize) / 2;
+          const qrY = ly + 5.2;
+          pdf.addImage(qrData, 'PNG', qrX, qrY, qrSize, qrSize);
+
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(11);
+          pdf.setTextColor(0);
+          pdf.text(label.rackId, x + CARD_W / 2, qrY + qrSize + 4.3, { align: 'center' });
+
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(6.5);
+          pdf.setTextColor(40);
+          const skuText = truncateText(label.skuName || '-', CARD_W - 6, 6.5);
+          pdf.text(skuText, x + CARD_W / 2, qrY + qrSize + 8.2, { align: 'center' });
+        }
+        pdf.setLineWidth(0.5);
+      }
+
+      // ---------- SINGLE LABELS (non-racking): 2 kolom x 6 baris ----------
+      const singles = singleItems.map((it) => it.label);
+      const S_W = 90;
+      const S_H = 38;
+      const S_GAP_X = 6;
+      const S_GAP_Y = 4;
+      const sStartX = (pageW - (S_W * 2 + S_GAP_X)) / 2;
+      const sStartY = 10;
+      const perPage = 12;
+
+      for (let i = 0; i < singles.length; i++) {
+        const pos = i % perPage;
+        if (pos === 0) nextPageIfNeeded();
+        const col = pos % 2;
+        const row = Math.floor(pos / 2);
+        const x = sStartX + col * (S_W + S_GAP_X);
+        const y = sStartY + row * (S_H + S_GAP_Y);
+        const label = singles[i];
         const entList = label.entitasList?.length
           ? label.entitasList
           : label.entitas
             ? [label.entitas]
             : [];
-        rows.push([
-          'SINGLE',
-          label.rackId,
-          '-',
-          '-',
-          label.rackId,
-          '-',
-          entList.join(' · '),
-          label.skuName,
-          `${origin}/inbound/scan/${encodeURIComponent(label.rackId)}`,
-          qrImageUrl(label.rackId),
-        ]);
-      }
-    }
 
-    const XLSX = await import('xlsx');
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [12, 14, 8, 10, 12, 8, 18, 30, 48, 60].map((wch) => ({ wch }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Label Rak');
-    XLSX.writeFile(wb, `Label-Rak-${entityLabel.replace(/\s+/g, '-')}-${todayJakarta()}.xlsx`);
+        pdf.setDrawColor(0);
+        pdf.setLineWidth(0.5);
+        pdf.roundedRect(x, y, S_W, S_H, 2, 2);
+
+        const qrData = await getQr(label.rackId);
+        const qrSize = 26;
+        pdf.addImage(qrData, 'PNG', x + 4, y + (S_H - qrSize) / 2, qrSize, qrSize);
+
+        const tx = x + 34;
+        const maxTextW = S_W - 38;
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(5.5);
+        pdf.setTextColor(120);
+        pdf.text('PALLET CODE', tx, y + 8);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(12);
+        pdf.setTextColor(0);
+        pdf.text(label.rackId, tx, y + 14.5);
+        if (entList.length) {
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(5.5);
+          pdf.setTextColor(120);
+          pdf.text('ENTITAS', tx, y + 19.5);
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(7);
+          pdf.setTextColor(0);
+          pdf.text(truncateText(entList.join(' · '), maxTextW, 7, true), tx, y + 23.5);
+        }
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(5.5);
+        pdf.setTextColor(120);
+        pdf.text('SKU NAME', tx, y + 27.5);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7);
+        pdf.setTextColor(0);
+        pdf.text(truncateText(label.skuName || '-', maxTextW, 7, true), tx, y + 31.2);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(5.5);
+        pdf.setTextColor(120);
+        pdf.text('ZONE / AREA', tx, y + 34.6);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(6.5);
+        pdf.setTextColor(0);
+        pdf.text(label.jenisLokasi || '-', tx + 17, y + 34.6);
+      }
+
+      const fileEntity = entityLabel.replace(/\s+/g, '-');
+      const fileName = `Label-Rak-${fileEntity}-${todayJakarta()}.pdf`;
+      const blob = pdf.output('blob');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 5000);
+    } catch (e) {
+      console.error('Gagal membuat PDF label:', e);
+      alert('Gagal membuat file PDF label.');
+    } finally {
+      setDownloadingPdf(false);
+    }
   }
 
   function qrImageUrl(rackId: string) {
@@ -254,8 +432,13 @@ function LabelsPageContent() {
           </h1>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" onClick={handleDownloadExcel} disabled={loading || displayItems.length === 0}>
-            <Download className="mr-2 h-4 w-4" /> Download Excel
+          <Button variant="outline" onClick={handleDownloadPdf} disabled={loading || downloadingPdf || displayItems.length === 0}>
+            {downloadingPdf ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 h-4 w-4" />
+            )}
+            {downloadingPdf ? 'Menyiapkan PDF...' : 'Download PDF'}
           </Button>
           <Button onClick={handlePrint} disabled={loading}>
             <Printer className="mr-2 h-4 w-4" /> Cetak Semua Label
