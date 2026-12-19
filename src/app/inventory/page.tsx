@@ -76,7 +76,9 @@ function InventoryContent() {
   const { entity: entityFilter } = useEntity();
   const { data: session } = useSession();
   const isNativeApp = useNativeApp();
-  const isSuperAdmin = (session?.user as any)?.role === 'super-admin';
+  const role = (session?.user as any)?.role as string | undefined;
+  const isSuperAdmin = role === 'super-admin';
+  const canTransfer = isSuperAdmin || role === 'operator';
   const [asOfDate, setAsOfDate] = useState(todayStr());
   const [search, setSearch] = useState('');
 
@@ -1028,7 +1030,8 @@ function InventoryContent() {
               <Package className="h-5 w-5" /> Detail Barang
             </DialogTitle>
             <DialogDescription>
-              Informasi lot stok. Super Admin dapat mengubah tanggal kedaluwarsa lot ini.
+              Informasi lot stok. Super Admin dapat mengubah tanggal kedaluwarsa lot ini;
+              Super Admin dan Stockkeeper dapat melakukan transfer stok.
             </DialogDescription>
           </DialogHeader>
 
@@ -1126,8 +1129,28 @@ function InventoryContent() {
             </div>
           )}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setDetailLot(null)} disabled={expiryLoading}>
+          <DialogFooter className="gap-2 sm:gap-2">
+            {detailLot && canTransfer && (
+              <Button
+                type="button"
+                onClick={() => {
+                  const lot = detailLot;
+                  setDetailLot(null);
+                  openTransfer(lot);
+                }}
+                disabled={expiryLoading}
+                className="gap-2 w-full sm:w-auto"
+              >
+                <ArrowRightLeft className="h-4 w-4" /> Transfer Stok
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDetailLot(null)}
+              disabled={expiryLoading}
+              className="w-full sm:w-auto"
+            >
               Tutup
             </Button>
           </DialogFooter>

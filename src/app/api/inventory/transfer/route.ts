@@ -5,11 +5,11 @@ import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-const WRITE_ROLES = ['super-admin'];
+const WRITE_ROLES = ['super-admin', 'operator'];
 
 function assertCanWrite(role: string | undefined): string | null {
   if (!role || !WRITE_ROLES.includes(role)) {
-    return 'Akses ditolak: hanya Super Admin yang dapat melakukan transfer stok';
+    return 'Akses ditolak: hanya Super Admin dan Stockkeeper yang dapat melakukan transfer stok';
   }
   return null;
 }
