@@ -5,6 +5,9 @@ export const dynamic = 'force-dynamic';
 
 export interface OutboundTransaction {
   pickingListNo: string;
+  roNumber: string;
+  customer: string;
+  branch: string;
   entitas: string;
   status: string;
   date: string;
@@ -67,6 +70,9 @@ export async function GET(request: Request) {
       if (!tx) {
         tx = {
           pickingListNo: no,
+          roNumber: row.roNumber || '',
+          customer: row.customer || '',
+          branch: row.branch || '',
           entitas: row.entitas,
           status: row.status || 'COMPLETED',
           date: row.timestamp || row.roDate || '',

@@ -30,12 +30,14 @@ import {
   Globe,
   BadgeCheck,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { ENTITY_COLORS, PT_PATTERNS } from '@/lib/constants';
 import { useEntity } from '@/hooks/useEntity';
 import { useSearchParams } from 'next/navigation';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
+import { useSession } from 'next-auth/react';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { Suspense } from 'react';
 
@@ -90,6 +92,9 @@ export default function OutboundPage() {
 
 function OutboundPageContent() {
   const router = useRouter();
+  const { data: session } = useSession();
+  const role = (session?.user as any)?.role as string | undefined;
+  const isStockkeeper = role === 'operator';
   const { entity, setEntity, badge, options } = useEntity();
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [parsedLines, setParsedLines] = useState<ParsedLine[]>([]);
@@ -136,6 +141,39 @@ function OutboundPageContent() {
   const removeToast = (id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   };
+
+  // Daftar picking list untuk akun Stockkeeper (tanpa upload rekap PDF).
+  const [operatorLists, setOperatorLists] = useState<any[]>([]);
+  const [operatorLoading, setOperatorLoading] = useState(false);
+  const [operatorRefreshKey, setOperatorRefreshKey] = useState(0);
+  useEffect(() => {
+    if (!isStockkeeper) return;
+    let cancelled = false;
+    setOperatorLoading(true);
+    const ent = entity === 'ALL' ? 'ALL' : entity;
+    fetch(`/api/outbound/history?ent=${encodeURIComponent(ent)}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Gagal memuat picking list'))))
+      .then((json) => {
+        if (!cancelled) setOperatorLists(json.transactions || []);
+      })
+      .catch(() => {
+        if (!cancelled) setOperatorLists([]);
+      })
+      .finally(() => {
+        if (!cancelled) setOperatorLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isStockkeeper, entity, operatorRefreshKey]);
+
+  function openChecklistFor(pickingListNo: string) {
+    setPickingLoadInput(pickingListNo);
+    loadChecklist(pickingListNo);
+    setTimeout(() => {
+      document.getElementById('operator-checklist')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 350);
+  }
 
   // Prefill dari Request Order (?do=DO-...) + muat checklist awal (?picking=PL-...)
   useEffect(() => {
@@ -630,6 +668,185 @@ function OutboundPageContent() {
   const totalQty = allocations.reduce((s, a) => s + a.qtyAllocated, 0);
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
   const activeEntity = entity === 'ALL' ? detectedEntity : entity;
+
+  // ==========================================================================
+  // TAMPILAN STOCKKEEPER: hanya daftar Picking List (tanpa Upload Rekap PDF)
+  // ==========================================================================
+  if (isStockkeeper) {
+    return (
+      <div className="p-6 space-y-5 max-w-6xl mx-auto">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <FileText className="h-6 w-6" /> Picking List
+          </h1>
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${ENTITY_COLORS[entity].badge}`}>
+              <Globe className="h-3 w-3" /> {entityLabel}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setOperatorRefreshKey((k) => k + 1)}
+              disabled={operatorLoading}
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${operatorLoading ? 'animate-spin' : ''}`} /> Segarkan
+            </Button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-sm">
+            <AlertTriangle className="h-4 w-4" /> {error}
+          </div>
+        )}
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Daftar Picking List</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {operatorLoading ? (
+              <div className="flex justify-center py-10">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              </div>
+            ) : operatorLists.length === 0 ? (
+              <div className="text-center py-10 text-sm text-muted-foreground">
+                Belum ada picking list untuk entitas ini.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>No Picking List</TableHead>
+                      <TableHead>RO / Customer</TableHead>
+                      <TableHead className="text-center">Entitas</TableHead>
+                      <TableHead>Tanggal</TableHead>
+                      <TableHead className="text-right">Item</TableHead>
+                      <TableHead className="text-right">Total Qty</TableHead>
+                      <TableHead className="text-center">Status</TableHead>
+                      <TableHead className="text-right">Aksi</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {operatorLists.map((pl: any) => (
+                      <TableRow key={pl.pickingListNo} className="hover:bg-muted/40">
+                        <TableCell className="font-mono text-sm font-semibold">{pl.pickingListNo}</TableCell>
+                        <TableCell className="text-sm">
+                          <span className="font-medium">{pl.roNumber || '-'}</span>
+                          {(pl.customer || pl.branch) && (
+                            <span className="block text-xs text-muted-foreground">
+                              {pl.customer || ''}{pl.branch && pl.customer !== pl.branch ? ` (${pl.branch})` : ''}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center text-sm">{pl.entitas || '-'}</TableCell>
+                        <TableCell className="text-sm whitespace-nowrap">
+                          {pl.date
+                            ? new Date(pl.date).toLocaleString('id-ID', {
+                                day: '2-digit', month: 'short', year: 'numeric',
+                                hour: '2-digit', minute: '2-digit',
+                              })
+                            : '-'}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">{pl.totalItems ?? 0}</TableCell>
+                        <TableCell className="text-right text-sm font-semibold">{pl.totalQty ?? 0}</TableCell>
+                        <TableCell className="text-center">
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${pl.status === 'CONFIRMED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
+                            {pl.status || '-'}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button size="sm" variant="outline" onClick={() => openChecklistFor(pl.pickingListNo)}>
+                            Checklist
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {checklist && (
+          <Card id="operator-checklist" className="border-primary/30">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center justify-between flex-wrap gap-2">
+                <span>Checklist Picker — <span className="font-mono">{checklist.pickingListNo}</span></span>
+                <span className="text-sm font-normal text-muted-foreground">
+                  {checklist.items.filter((i: any) => i.picked).length} dari {checklist.items.length} item disiapkan
+                </span>
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {checklist.outletNama
+                  ? `Outlet: ${checklist.outletNama}`
+                  : checklist.customer
+                    ? `Customer: ${checklist.customer}`
+                    : 'Picking umum'}
+                {checklist.doNumber ? ` • DO ${checklist.doNumber}` : ''} • Status picking: {checklist.headerStatus}
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-center">Sudah Disiapkan</TableHead>
+                      <TableHead>Seq</TableHead>
+                      <TableHead>Rak</TableHead>
+                      <TableHead>SKU</TableHead>
+                      <TableHead className="text-right">Qty Pick</TableHead>
+                      <TableHead>Kedaluwarsa</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {checklist.items.map((item: any) => (
+                      <TableRow key={item.itemId} className={item.picked ? 'bg-emerald-500/10' : ''}>
+                        <TableCell className="text-center">
+                          <input
+                            type="checkbox"
+                            className="h-5 w-5 accent-primary cursor-pointer"
+                            checked={!!item.picked}
+                            disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
+                            onChange={(e) => toggleCheck(item.itemId, e.target.checked)}
+                            aria-label={`Tandai ${item.skuName} sudah disiapkan`}
+                          />
+                        </TableCell>
+                        <TableCell className="font-mono">{item.sequence || '-'}</TableCell>
+                        <TableCell className="font-medium">{item.rackId}</TableCell>
+                        <TableCell>
+                          {item.skuName} <span className="text-muted-foreground text-xs">({item.satuan})</span>
+                        </TableCell>
+                        <TableCell className="text-right font-bold">{item.qtyAllocated}</TableCell>
+                        <TableCell>{item.expiredDate || '-'}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {packingDone && (
+                <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 text-sm">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Packing List {packingDone} berhasil dibuat.
+                  <a href="/packing-list" className="underline font-medium">Buka Packing List</a>
+                </div>
+              )}
+              <Button
+                onClick={handleGeneratePacking}
+                disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
+                className="gap-2 font-semibold"
+              >
+                {packingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                {checklist.headerStatus === 'CONFIRMED' ? 'Packing List Sudah Dibuat' : 'Generate Packing List'}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
