@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { bulkUpsertCatalog, EntityFilter } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
+import { normalizeUnitCost } from '@/lib/currency-input';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,7 +88,9 @@ export async function POST(request: Request) {
       const ent = get(row, 'Entitas').toUpperCase();
       const entitas: 'BBB' | 'BBT' = ent === 'BBT' ? 'BBT' : 'BBB';
 
-      const unitCost = Number(get(row, 'Harga Satuan (Rp)').replace(/[^\d.-]/g, '')) || 0;
+      const unitCost = normalizeUnitCost(
+        Number(get(row, 'Harga Satuan (Rp)').replace(/[^\d.-]/g, '')) || 0
+      );
       const leadTimeDays = Math.max(0, Number(get(row, 'Lead Time (hari)')) || 3);
       const safetyStockDays = Math.max(0, Number(get(row, 'Safety Stock (hari)')) || 3);
       const statusStr = get(row, 'Status').toLowerCase();

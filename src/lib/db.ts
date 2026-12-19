@@ -2,6 +2,7 @@ import { supabaseAdmin } from './supabase';
 import { calculateInventoryMetrics, CalculatorResult } from './inventory-calculator';
 import { filterActiveSkus } from './warehouse-optimization';
 import { jakartaDateKey, isOpnameForDate, normalizeOpnameDate } from './opname-daily';
+import { normalizeUnitCost } from './currency-input';
 
 // ============================================================================
 // SUPABASE DATA LAYER
@@ -164,7 +165,7 @@ export async function getCatalog(options?: { entity?: EntityFilter }): Promise<C
       status: _str(r.status) || 'Active',
       entitas: _entity(r.entitas),
       barcode: _str(r.barcode),
-      unitCost: _num(r.unit_cost),
+      unitCost: normalizeUnitCost(r.unit_cost),
       leadTimeDays: _numOr(r.lead_time_days, 3),
       safetyStockDays: _numOr(r.safety_stock_days, 3),
       activeFlag: r.activeFlag ?? r.activeflag ?? true,
@@ -202,7 +203,7 @@ export async function getSKUById(skuId: string): Promise<CatalogEntry | null> {
     status: _str(data.status) || 'Active',
     entitas: _entity(data.entitas),
     barcode: _str(data.barcode),
-    unitCost: _num(data.unit_cost),
+    unitCost: normalizeUnitCost(data.unit_cost),
     leadTimeDays: _numOr(data.lead_time_days, 3),
     safetyStockDays: _numOr(data.safety_stock_days, 3),
     activeFlag: data.activeFlag ?? data.activeflag ?? true,
@@ -232,7 +233,7 @@ export async function getSKUByName(namaBarang: string): Promise<CatalogEntry | n
     status: _str(data.status) || 'Active',
     entitas: _entity(data.entitas),
     barcode: _str(data.barcode),
-    unitCost: _num(data.unit_cost),
+    unitCost: normalizeUnitCost(data.unit_cost),
     leadTimeDays: _numOr(data.lead_time_days, 3),
     safetyStockDays: _numOr(data.safety_stock_days, 3),
     activeFlag: data.activeFlag ?? data.activeflag ?? true,
@@ -280,7 +281,7 @@ function toCatalogRow(entry: Partial<CatalogInput>): Record<string, unknown> {
   if (entry.kategori !== undefined) row.kategori = entry.kategori;
   if (entry.entitas !== undefined) row.entitas = entry.entitas;
   if (entry.barcode !== undefined) row.barcode = entry.barcode;
-  if (entry.unitCost !== undefined) row.unit_cost = entry.unitCost;
+  if (entry.unitCost !== undefined) row.unit_cost = normalizeUnitCost(entry.unitCost);
   if (entry.leadTimeDays !== undefined) row.lead_time_days = entry.leadTimeDays;
   if (entry.safetyStockDays !== undefined) row.safety_stock_days = entry.safetyStockDays;
   if (entry.status !== undefined) row.status = entry.status;
@@ -306,7 +307,7 @@ export async function createCatalogEntry(entry: CatalogInput): Promise<CatalogEn
     kategori: entry.kategori || 'General',
     entitas: entry.entitas,
     barcode: entry.barcode || '',
-    unit_cost: entry.unitCost ?? 0,
+    unit_cost: normalizeUnitCost(entry.unitCost ?? 0),
     lead_time_days: entry.leadTimeDays ?? 3,
     safety_stock_days: entry.safetyStockDays ?? 3,
     status: entry.status || 'Active',
@@ -387,7 +388,7 @@ export async function bulkUpsertCatalog(
     kategori: entry.kategori || 'General',
     entitas: entry.entitas,
     barcode: entry.barcode || '',
-    unit_cost: entry.unitCost ?? 0,
+    unit_cost: normalizeUnitCost(entry.unitCost ?? 0),
     lead_time_days: entry.leadTimeDays ?? 3,
     safety_stock_days: entry.safetyStockDays ?? 3,
     status: entry.status || 'Active',

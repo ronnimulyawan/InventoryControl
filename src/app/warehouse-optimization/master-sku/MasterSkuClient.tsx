@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
-import { formatCurrencyInput, parseCurrencyInput } from '@/lib/currency-input';
+import { formatCurrencyInput, normalizeUnitCost, parseCurrencyInput } from '@/lib/currency-input';
 
 // ============================================================================
 // TYPES
@@ -170,7 +170,9 @@ export function parseSkuImportRows(data: unknown[][]): {
       satuan: pick(raw, 'Satuan') || 'Pcs',
       kategori: pick(raw, 'Kategori') || 'General',
       barcode: pick(raw, 'Barcode'),
-      unitCost: Number(pick(raw, 'Harga Satuan (Rp)').replace(/[^\d.-]/g, '')) || 0,
+      unitCost: normalizeUnitCost(
+        Number(pick(raw, 'Harga Satuan (Rp)').replace(/[^\d.-]/g, '')) || 0
+      ),
       leadTimeDays: Math.max(0, Number(pick(raw, 'Lead Time (hari)')) || 3),
       safetyStockDays: Math.max(0, Number(pick(raw, 'Safety Stock (hari)')) || 3),
       activeFlag:
@@ -237,7 +239,7 @@ const formatCurrency = (num: number) =>
     style: 'currency',
     currency: 'IDR',
     minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 0,
   }).format(num || 0);
 
 const formatNumber = (num: number) => Number(num || 0).toLocaleString('id-ID');

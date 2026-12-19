@@ -9,6 +9,7 @@ import {
 } from '@/lib/db';
 import { auth } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
+import { normalizeUnitCost } from '@/lib/currency-input';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
       kategori: body.kategori || 'General',
       entitas: body.entitas,
       barcode: body.barcode || '',
-      unitCost: Number(body.unitCost) || 0,
+      unitCost: normalizeUnitCost(Number(body.unitCost) || 0),
       leadTimeDays: Number(body.leadTimeDays) || 3,
       safetyStockDays: Number(body.safetyStockDays) || 3,
       status: body.status || 'Active',
@@ -145,7 +146,7 @@ export async function PUT(request: Request) {
       satuan: body.satuan,
       kategori: body.kategori,
       barcode: body.barcode,
-      unitCost: body.unitCost !== undefined ? Number(body.unitCost) || 0 : undefined,
+      unitCost: body.unitCost !== undefined ? normalizeUnitCost(Number(body.unitCost) || 0) : undefined,
       leadTimeDays: body.leadTimeDays !== undefined ? Number(body.leadTimeDays) || 0 : undefined,
       safetyStockDays: body.safetyStockDays !== undefined ? Number(body.safetyStockDays) || 0 : undefined,
       status: body.status,

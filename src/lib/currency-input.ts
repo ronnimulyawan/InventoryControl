@@ -44,6 +44,16 @@ export function parseCurrencyInput(raw: string | number | null | undefined): num
   return negative ? -n : n;
 }
 
+/**
+ * Bersihkan noise floating-point hasil formula Excel (mis. 50000.0000004985)
+ * menjadi maksimal 2 angka desimal: 50000.
+ */
+export function normalizeUnitCost(value: number | string | null | undefined): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+
 /** Format angka untuk ditampilkan di input (50.000 / 1.250.000,5). */
 export function formatCurrencyInput(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '0';

@@ -446,7 +446,7 @@ export default function MasterDataPage() {
       ['SKU ID', 'Nama Barang', 'Entitas', 'Satuan', 'Kategori', 'Barcode', 'Harga Satuan (Rp)', 'Lead Time (hari)', 'Safety Stock (hari)', 'Status'],
       ...filteredCatalog.map((c) => [
         c.skuId, c.namaBarang, c.entitas, c.satuan, c.kategori, c.barcode,
-        c.unitCost, c.leadTimeDays, c.safetyStockDays, c.status,
+        Math.round(c.unitCost || 0), c.leadTimeDays, c.safetyStockDays, c.status,
       ]),
     ];
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -741,7 +741,7 @@ export default function MasterDataPage() {
                           <TableCell className="text-sm text-muted-foreground">{item.kategori}</TableCell>
                           <TableCell className="text-center text-sm">{item.satuan}</TableCell>
                           <TableCell className="text-right text-sm">
-                            {item.unitCost.toLocaleString('id-ID')}
+                            {Math.round(item.unitCost || 0).toLocaleString('id-ID')}
                           </TableCell>
                           <TableCell className="text-center text-sm">
                             <Badge variant={item.status === 'Active' ? 'secondary' : 'outline'}>{item.status}</Badge>
