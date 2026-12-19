@@ -37,6 +37,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import { ENTITY_COLORS, PT_PATTERNS } from '@/lib/constants';
 import { useEntity } from '@/hooks/useEntity';
+import { useNativeApp } from '@/hooks/useNativeApp';
 import { useSearchParams } from 'next/navigation';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 import { useSession } from 'next-auth/react';
@@ -95,6 +96,7 @@ export default function OutboundPage() {
 function OutboundPageContent() {
   const router = useRouter();
   const { data: session } = useSession();
+  const isNativeApp = useNativeApp();
   const role = (session?.user as any)?.role as string | undefined;
   const isStockkeeper = role === 'operator';
   const { entity, setEntity, badge, options } = useEntity();
@@ -706,6 +708,9 @@ function OutboundPageContent() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Daftar Picking List</CardTitle>
+            <p className="text-xs text-muted-foreground mt-1">
+              Klik picking list untuk melihat semua item yang akan di-pick.
+            </p>
           </CardHeader>
           <CardContent>
             {operatorLoading ? (
@@ -715,6 +720,102 @@ function OutboundPageContent() {
             ) : operatorLists.length === 0 ? (
               <div className="text-center py-10 text-sm text-muted-foreground">
                 Belum ada picking list untuk entitas ini.
+              </div>
+            ) : isNativeApp ? (
+              <div className="space-y-2.5">
+                {operatorLists.map((pl: any) => {
+                  const isOpen = expandedPl === pl.pickingListNo;
+                  const items: any[] = pl.items || [];
+                  return (
+                    <div
+                      key={pl.pickingListNo}
+                      className="rounded-xl border border-border bg-card/70 overflow-hidden"
+                    >
+                      <div
+                        className="p-3 cursor-pointer active:bg-accent/40 transition-colors"
+                        onClick={() => setExpandedPl(isOpen ? null : pl.pickingListNo)}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-mono text-sm font-semibold break-all">{pl.pickingListNo}</p>
+                            {(pl.roNumber || pl.customer || pl.branch) && (
+                              <p className="mt-0.5 text-xs text-muted-foreground break-words">
+                                {pl.roNumber || '-'}
+                                {(pl.customer || pl.branch) && (
+                                  <> · {pl.customer || ''}{pl.branch && pl.customer !== pl.branch ? ` (${pl.branch})` : ''}</>
+                                )}
+                              </p>
+                            )}
+                          </div>
+                          <span className={`shrink-0 inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border ${pl.status === 'CONFIRMED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
+                            {pl.status || '-'}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span>Entitas: <b className="text-foreground">{pl.entitas || '-'}</b></span>
+                          <span>
+                            {pl.date
+                              ? new Date(pl.date).toLocaleString('id-ID', {
+                                  day: '2-digit', month: 'short', year: 'numeric',
+                                  hour: '2-digit', minute: '2-digit',
+                                })
+                              : '-'}
+                          </span>
+                          <span><b className="text-foreground">{pl.totalItems ?? items.length}</b> item</span>
+                          <span><b className="text-foreground">{pl.totalQty ?? 0}</b> qty</span>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                            {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                            {isOpen ? 'Sembunyikan item' : 'Lihat semua item'}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openChecklistFor(pl.pickingListNo);
+                            }}
+                          >
+                            Checklist
+                          </Button>
+                        </div>
+                      </div>
+                      {isOpen && (
+                        <div className="border-t border-border bg-muted/20 p-3 space-y-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            Semua Item Picking ({items.length} item · total {pl.totalQty ?? 0} qty)
+                          </p>
+                          {items.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">Tidak ada item pada picking list ini.</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {items.map((it: any, idx: number) => (
+                                <div
+                                  key={`${pl.pickingListNo}-${it.rackId}-${it.skuName}-${idx}`}
+                                  className="flex items-start justify-between gap-3 rounded-lg border border-border bg-background/50 px-3 py-2"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold leading-snug break-words">
+                                      {it.sequence ? `#${it.sequence} · ` : ''}{it.skuName}
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-muted-foreground break-words">
+                                      Rak <b className="font-mono text-foreground">{it.rackId}</b>
+                                      {it.zone ? ` (${it.zone})` : ''} · Exp {it.expiredDate || '-'} · {it.status || '-'}
+                                    </p>
+                                  </div>
+                                  <span className="shrink-0 rounded-lg border border-primary/30 bg-primary/15 px-2 py-0.5 text-sm font-bold text-primary">
+                                    {it.qty}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border">
@@ -851,43 +952,84 @@ function OutboundPageContent() {
               </p>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="text-center">Sudah Disiapkan</TableHead>
-                      <TableHead>Seq</TableHead>
-                      <TableHead>Rak</TableHead>
-                      <TableHead>SKU</TableHead>
-                      <TableHead className="text-right">Qty Pick</TableHead>
-                      <TableHead>Kedaluwarsa</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {checklist.items.map((item: any) => (
-                      <TableRow key={item.itemId} className={item.picked ? 'bg-emerald-500/10' : ''}>
-                        <TableCell className="text-center">
-                          <input
-                            type="checkbox"
-                            className="h-5 w-5 accent-primary cursor-pointer"
-                            checked={!!item.picked}
-                            disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
-                            onChange={(e) => toggleCheck(item.itemId, e.target.checked)}
-                            aria-label={`Tandai ${item.skuName} sudah disiapkan`}
-                          />
-                        </TableCell>
-                        <TableCell className="font-mono">{item.sequence || '-'}</TableCell>
-                        <TableCell className="font-medium">{item.rackId}</TableCell>
-                        <TableCell>
-                          {item.skuName} <span className="text-muted-foreground text-xs">({item.satuan})</span>
-                        </TableCell>
-                        <TableCell className="text-right font-bold">{item.qtyAllocated}</TableCell>
-                        <TableCell>{item.expiredDate || '-'}</TableCell>
+              {isNativeApp ? (
+                <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-0.5">
+                  {checklist.items.map((item: any) => (
+                    <div
+                      key={item.itemId}
+                      className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
+                        item.picked
+                          ? 'border-emerald-500/40 bg-emerald-500/10'
+                          : 'border-border bg-card/60'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-5 w-5 accent-primary cursor-pointer shrink-0"
+                        checked={!!item.picked}
+                        disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
+                        onChange={(e) => toggleCheck(item.itemId, e.target.checked)}
+                        aria-label={`Tandai ${item.skuName} sudah disiapkan`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold leading-snug break-words">
+                            {item.skuName}{' '}
+                            <span className="text-xs font-normal text-muted-foreground">({item.satuan})</span>
+                          </p>
+                          <span className="shrink-0 rounded-lg border border-primary/30 bg-primary/15 px-2 py-0.5 text-sm font-bold text-primary">
+                            {item.qtyAllocated}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span className="font-mono">#{item.sequence || '-'}</span>
+                          <span>Rak <b className="font-mono text-foreground">{item.rackId}</b></span>
+                          <span>Exp: {item.expiredDate || '-'}</span>
+                          {item.picked && <span className="font-semibold text-emerald-600">✓ Siap</span>}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-center">Sudah Disiapkan</TableHead>
+                        <TableHead>Seq</TableHead>
+                        <TableHead>Rak</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead className="text-right">Qty Pick</TableHead>
+                        <TableHead>Kedaluwarsa</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                    </TableHeader>
+                    <TableBody>
+                      {checklist.items.map((item: any) => (
+                        <TableRow key={item.itemId} className={item.picked ? 'bg-emerald-500/10' : ''}>
+                          <TableCell className="text-center">
+                            <input
+                              type="checkbox"
+                              className="h-5 w-5 accent-primary cursor-pointer"
+                              checked={!!item.picked}
+                              disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
+                              onChange={(e) => toggleCheck(item.itemId, e.target.checked)}
+                              aria-label={`Tandai ${item.skuName} sudah disiapkan`}
+                            />
+                          </TableCell>
+                          <TableCell className="font-mono">{item.sequence || '-'}</TableCell>
+                          <TableCell className="font-medium">{item.rackId}</TableCell>
+                          <TableCell>
+                            {item.skuName} <span className="text-muted-foreground text-xs">({item.satuan})</span>
+                          </TableCell>
+                          <TableCell className="text-right font-bold">{item.qtyAllocated}</TableCell>
+                          <TableCell>{item.expiredDate || '-'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
               {packingDone && (
                 <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 text-sm">
                   <CheckCircle2 className="h-4 w-4" />
@@ -898,7 +1040,7 @@ function OutboundPageContent() {
               <Button
                 onClick={handleGeneratePacking}
                 disabled={packingBusy || checklist.headerStatus === 'CONFIRMED'}
-                className="gap-2 font-semibold"
+                className="gap-2 font-semibold w-full sm:w-auto"
               >
                 {packingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 {checklist.headerStatus === 'CONFIRMED' ? 'Packing List Sudah Dibuat' : 'Generate Packing List'}
