@@ -245,7 +245,7 @@ export default function StagingPage() {
           />
           <div
             className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-popover text-popover-foreground border-t border-border p-4 shadow-2xl"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
+            style={{ paddingBottom: 'calc(var(--safe-bottom) + 1rem)' }}
           >
             <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
             <div className="mb-3">

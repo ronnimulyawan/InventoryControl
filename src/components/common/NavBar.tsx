@@ -446,7 +446,7 @@ export function NavBar() {
       {isNativeApp ? (
         <header
           className="lg:hidden fixed top-0 inset-x-0 z-40 bg-sidebar text-sidebar-foreground border-b border-sidebar-border shadow-sm"
-          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+          style={{ paddingTop: 'var(--safe-top)' }}
         >
           <div className="relative flex items-center justify-between px-4 h-16" ref={nativeEntityRef}>
             <button
@@ -508,7 +508,11 @@ export function NavBar() {
           </div>
         </header>
       ) : (
-      <header className="lg:hidden fixed top-0 inset-x-0 z-40 flex items-center justify-between bg-sidebar text-sidebar-foreground border-b border-sidebar-border px-4 h-16 shadow-sm" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <header
+        className="lg:hidden fixed top-0 inset-x-0 z-40 bg-sidebar text-sidebar-foreground border-b border-sidebar-border shadow-sm"
+        style={{ paddingTop: 'var(--safe-top)' }}
+      >
+        <div className="flex items-center justify-between px-4 h-16">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setMobileOpen(true)}
@@ -542,6 +546,7 @@ export function NavBar() {
             <span>{activeEntity.short}</span>
           </button>
         </div>
+        </div>
       </header>
       )}
 
@@ -560,6 +565,7 @@ export function NavBar() {
           collapsed ? 'w-16 lg:w-16' : 'w-64 lg:w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
+        style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}
       >
         {/* Sidebar Header */}
         <div className="flex items-center justify-between px-4 h-16 border-b border-sidebar-border">
@@ -866,7 +872,7 @@ export function NavBar() {
       {/* Bottom navigation — pola aplikasi HP pada umumnya (mobile & aplikasi Android) */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-sidebar/95 backdrop-blur-md border-t border-sidebar-border shadow-[0_-4px_20px_rgba(0,0,0,0.35)]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        style={{ paddingBottom: 'var(--safe-bottom)' }}
         aria-label="Navigasi bawah aplikasi"
       >
         <div className={cn('grid', isNativeApp && (role === 'purchasing' || role === 'outlet') ? 'grid-cols-2' : isNativeApp && role === 'picker' ? 'grid-cols-4' : 'grid-cols-5')}>
@@ -916,7 +922,7 @@ export function NavBar() {
           />
           <div
             className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-sidebar text-sidebar-foreground border-t border-sidebar-border p-4 shadow-2xl"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
+            style={{ paddingBottom: 'calc(var(--safe-bottom) + 1rem)' }}
           >
             <div className="flex items-center justify-between mb-2">
               <h2 className="font-bold">Lainnya</h2>

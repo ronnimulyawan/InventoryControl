@@ -27,9 +27,11 @@ function ShellBody({ children }: { children: React.ReactNode }) {
           !isLogin && (collapsed ? 'lg:ml-16' : 'lg:ml-64')
         )}
       >
-        {/* Top spacing for mobile header */}
-        <div className="lg:hidden h-16" />
-        <div className="flex-1 min-w-0 pb-20 lg:pb-0">{children}</div>
+        {/* Top spacing for mobile header (termasuk safe-area status bar) */}
+        <div className="lg:hidden shrink-0" style={{ height: 'calc(4rem + var(--safe-top))' }} />
+        <div className="flex-1 min-w-0 pb-[calc(5rem+var(--safe-bottom))] lg:pb-0">
+          {children}
+        </div>
       </main>
     </div>
   );

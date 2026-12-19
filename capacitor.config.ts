@@ -18,6 +18,14 @@ const config: CapacitorConfig = {
     // Deep purple matching the web theme (--background oklch(0.16 0.035 285)).
     backgroundColor: '#221631',
   },
+  plugins: {
+    // Biar Android mengirim inset status bar/nav bar ke CSS (--safe-area-inset-*)
+    // alih-alih memotong konten di bawah status bar.
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+    },
+  },
 };
 
 export default config;
