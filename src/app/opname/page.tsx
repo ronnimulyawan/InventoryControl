@@ -86,6 +86,7 @@ function StockOpnamePageContent() {
   const lastSavedRef = useRef<Record<string, number>>({});
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [message, setMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [tab, setTab] = useState<'priority' | 'all'>('priority');
   const [search, setSearch] = useState('');
   const [histFrom, setHistFrom] = useState(() => todayJakarta());
@@ -185,6 +186,7 @@ function StockOpnamePageContent() {
     savingRef.current[key] = true;
     setSaving((prev) => ({ ...prev, [key]: true }));
     setMessage(null);
+    setSaveError(null);
     try {
       const res = await fetch('/api/stock-opname', {
         method: 'POST',
@@ -202,10 +204,11 @@ function StockOpnamePageContent() {
         await loadData(true);
         setMessage(`Rak ${rackId} (${skuName}) tersimpan otomatis.`);
       } else {
-        alert('Gagal menyimpan');
+        const err = await res.json().catch(() => null);
+        setSaveError(err?.error || `Gagal menyimpan Rak ${rackId} (${skuName}).`);
       }
     } catch (e) {
-      alert('Gagal menyimpan stok fisik');
+      setSaveError(e instanceof Error ? e.message : 'Gagal menyimpan stok fisik');
     } finally {
       savingRef.current[key] = false;
       setSaving((prev) => ({ ...prev, [key]: false }));
@@ -324,6 +327,12 @@ function StockOpnamePageContent() {
         <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-sm">
           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           <span>{message}</span>
+        </div>
+      )}
+      {saveError && (
+        <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/30 text-destructive rounded-lg text-sm">
+          <AlertTriangle className="h-4 w-4" />
+          <span>{saveError}</span>
         </div>
       )}
 
@@ -477,7 +486,20 @@ function StockOpnamePageContent() {
                             className="w-28 text-right"
                             placeholder="0"
                             onChange={(e) => scheduleAutoSave(row.rackId, row.skuName, e.target.value)}
-                            onBlur={(e) => flushAutoSave(row.rackId, row.skuName, e.target.value)}
+                            onFocus={(e) => {
+                              // Jangan biarkan angka 0 bawaan mengganggu saat mulai mengetik.
+                              const el = e.currentTarget;
+                              if (el.value === '0') el.value = '';
+                              else el.select();
+                            }}
+                            onBlur={(e) => {
+                              const el = e.currentTarget;
+                              if (el.value.trim() === '') {
+                                el.value = String(row.qtyFisikSOH ?? 0);
+                                return;
+                              }
+                              flushAutoSave(row.rackId, row.skuName, el.value);
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') e.currentTarget.blur();
                             }}

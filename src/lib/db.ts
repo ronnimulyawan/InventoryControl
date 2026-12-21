@@ -995,6 +995,63 @@ export async function getStockOpnameHistory(
   });
 }
 
+/**
+ * Deteksi nama kolom generated dari pesan error PostgreSQL/PostgREST.
+ * Pada sebagian database `stock_opname.variance` dan `akurasi_pct`
+ * merupakan GENERATED ALWAYS column sehingga tidak boleh ditulis langsung.
+ */
+function generatedColumnFromError(message?: string): string | null {
+  if (!message) return null;
+  const patterns = [
+    /cannot insert a non-DEFAULT value into column "([^"]+)"/i,
+    /column "([^"]+)" can only be updated to DEFAULT/i,
+    /cannot update generated column "([^"]+)"/i,
+  ];
+  for (const re of patterns) {
+    const m = message.match(re);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
+async function upsertIgnoringGenerated(
+  table: string,
+  payload: Record<string, any>,
+  onConflict: string
+): Promise<void> {
+  const row: Record<string, any> = { ...payload };
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const { error } = await supabaseAdmin.from(table).upsert(row, { onConflict });
+    if (!error) return;
+    const col = generatedColumnFromError(error.message);
+    if (col && Object.prototype.hasOwnProperty.call(row, col)) {
+      delete row[col];
+      continue;
+    }
+    throw new Error(`[${table}] ${error.message}`);
+  }
+  throw new Error(`[${table}] Gagal menyimpan: kolom generated tidak dapat ditulis.`);
+}
+
+async function updateIgnoringGenerated(
+  table: string,
+  patch: Record<string, any>,
+  apply: (q: any) => any
+): Promise<void> {
+  const row: Record<string, any> = { ...patch };
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const { error } = await apply(supabaseAdmin.from(table).update(row));
+    if (!error) return;
+    const col = generatedColumnFromError(error.message);
+    if (col && Object.prototype.hasOwnProperty.call(row, col)) {
+      delete row[col];
+      continue;
+    }
+    throw new Error(`[${table}] ${error.message}`);
+  }
+  throw new Error(`[${table}] Gagal memperbarui: kolom generated tidak dapat ditulis.`);
+}
+
 export async function updateStockOpnameSOH(
   rackId: string,
   skuName: string,
@@ -1057,7 +1114,8 @@ export async function updateStockOpnameSOH(
   // reset harian berganti tepat tengah malam waktu gudang.
   const todayKey = jakartaDateKey(new Date());
 
-  const { error } = await supabaseAdmin.from('stock_opname').upsert(
+  await upsertIgnoringGenerated(
+    'stock_opname',
     {
       rack_id: rackId,
       sku_name: skuName,
@@ -1072,15 +1130,15 @@ export async function updateStockOpnameSOH(
       catatan,
       entitas,
     },
-    { onConflict: 'rack_id,sku_name,entitas' }
+    'rack_id,sku_name,entitas'
   );
-  if (error) throw new Error(`[stock_opname] ${error.message}`);
 
   // Arsipkan ke riwayat per tanggal (best-effort): satu baris per
   // rak+SKU+entitas+tanggal. Bila tabel arsip belum dibuat (migrasi belum
   // dijalankan), kegagalan diabaikan — penyimpanan utama tidak ikut gagal.
   try {
-    const { error: histError } = await supabaseAdmin.from('stock_opname_history').upsert(
+    await upsertIgnoringGenerated(
+      'stock_opname_history',
       {
         rack_id: rackId,
         sku_name: skuName,
@@ -1095,13 +1153,10 @@ export async function updateStockOpnameSOH(
         catatan,
         entitas,
       },
-      { onConflict: 'rack_id,sku_name,entitas,tanggal_opname' }
+      'rack_id,sku_name,entitas,tanggal_opname'
     );
-    if (histError) {
-      console.warn('[stock_opname_history] arsip dilewati:', histError.message);
-    }
   } catch (e) {
-    console.warn('[stock_opname_history] arsip dilewati:', e);
+    console.warn('[stock_opname_history] arsip dilewati:', e instanceof Error ? e.message : e);
   }
 }
 
@@ -1148,18 +1203,17 @@ export async function syncStockOpnameWithSystem(): Promise<void> {
           ? 'Toleransi'
           : 'Selisih';
 
-    const { error } = await supabaseAdmin
-      .from('stock_opname')
-      .update({
+    await updateIgnoringGenerated(
+      'stock_opname',
+      {
         qty_sistem: newSistem,
         variance,
         selisih_rp: variance * unitCost,
         akurasi_pct: Math.round(akurasiPct * 100) / 100,
         tolerance_status: toleranceStatus,
-      })
-      .eq('rack_id', o.rackId)
-      .ilike('sku_name', o.skuName);
-    if (error) throw new Error(`[stock_opname] ${error.message}`);
+      },
+      (q) => q.eq('rack_id', o.rackId).ilike('sku_name', o.skuName)
+    );
   }
 }
 
