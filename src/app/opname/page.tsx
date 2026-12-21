@@ -81,8 +81,9 @@ function StockOpnamePageContent() {
 
   const [data, setData] = useState<OpnameRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
-  const savingRef = useRef<Record<string, boolean>>({});
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const inFlightRef = useRef<Record<string, boolean>>({});
+  const pendingRef = useRef<Record<string, number>>({});
   const lastSavedRef = useRef<Record<string, number>>({});
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -121,6 +122,7 @@ function StockOpnamePageContent() {
             : rows.filter((r) => activeNames.has(r.skuName.toLowerCase()));
 
         setData(activeRows);
+        setRefreshVersion((v) => v + 1);
       }
     } catch (e) {
       console.error('Failed to load', e);
@@ -178,40 +180,79 @@ function StockOpnamePageContent() {
     XLSX.writeFile(wb, `StockOpname-${suffix}.xlsx`);
   }
 
+  // Perbarui baris secara lokal setelah server sukses — tanpa reload daftar
+  // dan tanpa spinner, jadi tampilan terasa instan.
+  function applyLocalSaved(rackId: string, skuName: string, soh: number) {
+    setData((prev) =>
+      prev.map((row) => {
+        if (row.rackId !== rackId || row.skuName !== skuName) return row;
+        const variance = soh - row.qtySistem;
+        const selisihRp = variance * (row.unitCost || 0);
+        const akurasiPct =
+          row.qtySistem > 0 ? (soh / row.qtySistem) * 100 : soh === 0 ? 100 : 0;
+        const absVariance = Math.abs(variance);
+        const accuracyDiff = Math.abs(100 - akurasiPct);
+        const toleranceStatus: ToleranceStatus =
+          absVariance === 0
+            ? 'Akurat'
+            : absVariance <= 1 || accuracyDiff <= 1.0
+              ? 'Toleransi'
+              : 'Selisih';
+        return {
+          ...row,
+          qtyFisikSOH: soh,
+          variance,
+          selisihRp,
+          akurasi: `${akurasiPct.toFixed(2)}%`,
+          toleranceStatus,
+          tanggalOpname: todayJakarta(),
+          petugas: petugasName,
+          catatan: 'Cycle count harian',
+        };
+      })
+    );
+  }
+
   async function handleSave(rackId: string, skuName: string, soh: number) {
     if (!Number.isFinite(soh) || soh < 0) return;
     const key = `${rackId}-${skuName}`;
-    if (savingRef.current[key]) return;
-    if (lastSavedRef.current[key] === soh) return;
-    savingRef.current[key] = true;
-    setSaving((prev) => ({ ...prev, [key]: true }));
-    setMessage(null);
-    setSaveError(null);
+    pendingRef.current[key] = soh;
+    if (inFlightRef.current[key]) return;
+    inFlightRef.current[key] = true;
     try {
-      const res = await fetch('/api/stock-opname', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rackId,
-          skuName,
-          qtyFisikSOH: soh,
-          petugas: petugasName,
-          catatan: 'Cycle count harian',
-        }),
-      });
-      if (res.ok) {
-        lastSavedRef.current[key] = soh;
-        await loadData(true);
-        setMessage(`Rak ${rackId} (${skuName}) tersimpan otomatis.`);
-      } else {
-        const err = await res.json().catch(() => null);
-        setSaveError(err?.error || `Gagal menyimpan Rak ${rackId} (${skuName}).`);
+      while (pendingRef.current[key] !== undefined) {
+        const target = pendingRef.current[key];
+        delete pendingRef.current[key];
+        if (lastSavedRef.current[key] === target) continue;
+        setSaveError(null);
+        try {
+          const res = await fetch('/api/stock-opname', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              rackId,
+              skuName,
+              qtyFisikSOH: target,
+              petugas: petugasName,
+              catatan: 'Cycle count harian',
+            }),
+          });
+          if (res.ok) {
+            lastSavedRef.current[key] = target;
+            applyLocalSaved(rackId, skuName, target);
+            setMessage(`Rak ${rackId} (${skuName}) tersimpan otomatis.`);
+          } else {
+            const err = await res.json().catch(() => null);
+            setSaveError(err?.error || `Gagal menyimpan Rak ${rackId} (${skuName}).`);
+          }
+        } catch (e) {
+          setSaveError(e instanceof Error ? e.message : 'Gagal menyimpan stok fisik');
+        }
+        // Bila pengguna mengetik lagi saat request berjalan, ulangi dengan
+        // nilai terbaru tanpa menunggu timer baru.
       }
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Gagal menyimpan stok fisik');
     } finally {
-      savingRef.current[key] = false;
-      setSaving((prev) => ({ ...prev, [key]: false }));
+      inFlightRef.current[key] = false;
     }
   }
 
@@ -220,11 +261,12 @@ function StockOpnamePageContent() {
     if (saveTimers.current[key]) clearTimeout(saveTimers.current[key]);
     const raw = rawValue.trim();
     if (raw === '') return;
+    // Debounce pendek: simpan hampir instan setelah berhenti mengetik.
     saveTimers.current[key] = setTimeout(() => {
       delete saveTimers.current[key];
       const soh = parseFloat(raw);
       if (Number.isFinite(soh) && soh >= 0) handleSave(rackId, skuName, soh);
-    }, 1000);
+    }, 150);
   }
 
   function flushAutoSave(rackId: string, skuName: string, rawValue: string) {
@@ -481,7 +523,7 @@ function StockOpnamePageContent() {
                             type="number"
                             inputMode="numeric"
                             min={0}
-                            key={`${row.rackId}-${row.skuName}-${row.qtyFisikSOH}`}
+                            key={`${row.rackId}-${row.skuName}-${refreshVersion}`}
                             defaultValue={row.qtyFisikSOH}
                             className="w-28 text-right"
                             placeholder="0"
@@ -504,9 +546,6 @@ function StockOpnamePageContent() {
                               if (e.key === 'Enter') e.currentTarget.blur();
                             }}
                           />
-                          {saving[`${row.rackId}-${row.skuName}`] && (
-                            <Loader2 className="animate-spin h-4 w-4 text-primary shrink-0" aria-label="Menyimpan" />
-                          )}
                         </div>
                       </TableCell>
                       {!isSK && (
