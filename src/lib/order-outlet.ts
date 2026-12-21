@@ -644,20 +644,30 @@ async function fetchPackingsWithItems(rows: any[]): Promise<PackingList[]> {
   const pickingNos = [...new Set(rows.map((r) => _str(r.picking_list_no)).filter(Boolean))];
   const plByNo = new Map<string, any>();
   if (pickingNos.length) {
-    const plRes = await supabaseAdmin
-      .from('picking_list')
-      .select('picking_list_no, customer, branch, outlet_nama, cluster')
-      .in('picking_list_no', pickingNos);
-    let plRows: any[] = plRes.data || [];
-    if (plRes.error) {
-      // Kolom cluster belum ada (migrasi belum diterapkan) — pakai kolom dasar.
-      const fallback = await supabaseAdmin
+    // Coba kolom paling lengkap dulu, lalu turun bertahap agar tetap jalan
+    // bila sebagian migrasi (cluster / picking_list_details / order_outlet)
+    // belum diterapkan di database.
+    const selectVariants = [
+      'picking_list_no, customer, branch, outlet_nama, cluster',
+      'picking_list_no, customer, branch, outlet_nama',
+      'picking_list_no, outlet_nama, do_number',
+      'picking_list_no',
+    ];
+    let plRows: any[] = [];
+    let lastErr: any = null;
+    for (const cols of selectVariants) {
+      const res = await supabaseAdmin
         .from('picking_list')
-        .select('picking_list_no, customer, branch, outlet_nama')
+        .select(cols)
         .in('picking_list_no', pickingNos);
-      plRows = fallback.data || [];
-      assertOk(fallback.error, 'picking_list');
+      if (!res.error) {
+        plRows = res.data || [];
+        lastErr = null;
+        break;
+      }
+      lastErr = res.error;
     }
+    assertOk(lastErr, 'picking_list');
     for (const pl of plRows) plByNo.set(_str(pl.picking_list_no), pl);
   }
 
