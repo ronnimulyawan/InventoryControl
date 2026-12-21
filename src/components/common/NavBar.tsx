@@ -46,6 +46,7 @@ import {
   ShoppingCart,
   PackageCheck,
   Download,
+  History,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState, useRef, useEffect } from 'react';
@@ -139,12 +140,21 @@ const navSections: NavSection[] = [
       { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'admin-warehouse'] },
       { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
       { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'picker'] },
-      { href: '/outbound', icon: Package, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
-      { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
       { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
-      { href: '/request-order', icon: ClipboardList, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse', 'operator'] },
-      { href: '/packing-list', icon: PackageCheck, label: 'Packing List', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
       { href: '/labels', icon: QrCode, label: 'Label Rak & QR', roles: ['super-admin', 'manager', 'admin-warehouse'] },
+    ],
+  },
+  {
+    key: 'outbound',
+    label: 'Outbound',
+    icon: Package,
+    collapsedLabel: 'Outbound',
+    items: [
+      { href: '/outbound', icon: FileText, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
+      { href: '/outbound/picking', icon: ClipboardList, label: 'Picking', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
+      { href: '/outbound/packing', icon: PackageCheck, label: 'Packing List', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
+      { href: '/outbound/request-order', icon: PackagePlus, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse', 'operator'] },
+      { href: '/outbound/log', icon: History, label: 'Log Outbound Activity', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
     ],
   },
   {
@@ -301,7 +311,7 @@ export function NavBar() {
   // (Utama, Analisis & Laporan, Pengaturan) tertutup.
   useEffect(() => {
     const initialState: Record<string, boolean> = {};
-    filteredSections.forEach((s) => (initialState[s.key] = s.key === 'operasional' || s.key === 'purchasing' || s.key === 'order-outlet'));
+    filteredSections.forEach((s) => (initialState[s.key] = s.key === 'operasional' || s.key === 'outbound' || s.key === 'purchasing' || s.key === 'order-outlet'));
     setOpenSections(initialState);
   }, [role]);
 
@@ -314,7 +324,7 @@ export function NavBar() {
     role === 'operator'
       ? { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound') }
       : { href: '/inbound', icon: PlusCircle, label: 'Inbound', active: pathname.startsWith('/inbound') },
-    { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
+    { href: '/outbound/log', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
   ];
 
   // Menu bawah minimal untuk aplikasi Android (Stock Keeper/Checker/Inbound):
@@ -322,7 +332,7 @@ export function NavBar() {
   const nativeBottomItems = [
     { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound/staging') },
     { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
-    { href: '/outbound/rekap', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
+    { href: '/outbound/log', icon: PackageCheck, label: 'Outbound', active: pathname.startsWith('/outbound') },
     { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
   ];
 
@@ -348,22 +358,24 @@ export function NavBar() {
           ]
         : role === 'picker'
           ? [
-              { href: '/outbound', icon: Package, label: 'Picking', active: pathname.startsWith('/outbound') },
-              { href: '/packing-list', icon: PackageCheck, label: 'Packing', active: pathname.startsWith('/packing-list') },
+              { href: '/outbound/picking', icon: Package, label: 'Picking', active: pathname === '/outbound/picking' || pathname === '/outbound' },
+              { href: '/outbound/packing', icon: PackageCheck, label: 'Packing', active: pathname.startsWith('/outbound/packing') },
               { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
             ]
           : role === 'operator'
             ? [
                 { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound/staging') },
                 { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
-                { href: '/outbound', icon: Package, label: 'Picking List', active: pathname.startsWith('/outbound') },
+                { href: '/outbound/picking', icon: Package, label: 'Picking List', active: pathname.startsWith('/outbound') },
                 { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
               ]
             : nativeBottomItems;
 
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
-    section.items.some((item) => pathname === item.href);
+    section.items.some((item) =>
+      item.download ? false : pathname === item.href || pathname.startsWith(`${item.href}/`)
+    );
 
   // Toggle section open/closed (only in non-collapsed mode)
   const toggleSection = (key: string) => {

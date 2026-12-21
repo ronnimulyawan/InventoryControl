@@ -141,7 +141,7 @@ export function SmartWorkbench() {
   // Inbound (pengaman bila user-agent muatan pertama belum terpasang).
   useEffect(() => {
     if (!detectNativeApp()) return;
-    if (role === 'picker') router.replace('/outbound');
+    if (role === 'picker') router.replace('/outbound/picking');
     else if (role !== 'purchasing' && role !== 'outlet') router.replace('/inbound/staging');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -430,7 +430,7 @@ export function SmartWorkbench() {
           {config.showQuickActions && (
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" asChild>
-                <Link href="/outbound/new">
+                <Link href="/outbound">
                   <Plus className="h-4 w-4 mr-2" /> Picking List Baru
                 </Link>
               </Button>
@@ -602,7 +602,7 @@ export function SmartWorkbench() {
                 variant="outline"
                 className="h-24 flex-col items-start justify-center gap-3 text-left p-4 hover:bg-primary/5 border-primary/20"
               >
-                <Link href="/outbound/new">
+                <Link href="/outbound">
                   <div className="flex items-center gap-2">
                     <PackageSearch className="h-6 w-6 text-primary" />
                     <span className="font-medium">Picking List Baru</span>

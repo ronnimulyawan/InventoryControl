@@ -104,7 +104,16 @@ export async function proxy(request: NextRequest) {
   // Role Picker: picking list, packing list, dan inventory (lihat).
   if (role === 'picker') {
     if (pathname === '/' && isNativeApp) {
-      return NextResponse.redirect(new URL('/outbound', request.url));
+      return NextResponse.redirect(new URL('/outbound/picking', request.url));
+    }
+    if (pathname.startsWith('/outbound/request-order') || pathname.startsWith('/outbound/log')) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Forbidden: akun Picker tidak memiliki akses ke menu ini' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL('/outbound/picking', request.url));
     }
     const allowed =
       pathname === '/' ||
@@ -134,15 +143,22 @@ export async function proxy(request: NextRequest) {
   }
   // Request Order: admin gudang.
   if (
-    pathname.startsWith('/request-order') &&
+    (pathname.startsWith('/request-order') || pathname.startsWith('/outbound/request-order')) &&
     !['super-admin', 'manager', 'admin-warehouse', 'operator'].includes(role)
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }
   // Packing List: picker & tim gudang.
   if (
-    pathname.startsWith('/packing-list') &&
+    (pathname.startsWith('/packing-list') || pathname.startsWith('/outbound/packing')) &&
     !['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'].includes(role)
+  ) {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+  // Log Outbound Activity: tim gudang.
+  if (
+    pathname.startsWith('/outbound/log') &&
+    !['super-admin', 'manager', 'operator', 'admin-warehouse'].includes(role)
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }

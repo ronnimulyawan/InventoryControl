@@ -22,6 +22,7 @@ import {
   FileSpreadsheet,
   Send,
   CheckCircle2,
+  MapPin,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { PackingList } from '@/lib/order-outlet';
@@ -141,6 +142,17 @@ export default function PackingListClient() {
     setTimeout(() => window.print(), 350);
   }
 
+  // Kelompokkan packing list berdasarkan nama outlet (1 outlet = 1 daftar).
+  const outletGroups = (() => {
+    const map = new Map<string, PackingList[]>();
+    for (const p of list) {
+      const key = (p.outletNama || '-').trim() || '-';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(p);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  })();
+
   return (
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
       <style jsx global>{`
@@ -173,66 +185,81 @@ export default function PackingListClient() {
           </div>
         )}
 
-        <Card className="mt-4">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Daftar Packing List</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {loading ? (
-              <div className="flex justify-center py-12"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
-            ) : list.length === 0 ? (
-              <div className="text-center py-12 text-sm text-muted-foreground">
-                Belum ada packing list. Packing list terbit setelah Picker mencentang item picking lalu menekan Generate Packing List.
-              </div>
-            ) : (
-              <div className="overflow-x-auto max-h-[640px] overflow-y-auto">
-                <Table>
-                  <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
-                    <TableRow>
-                      <TableHead>Nomor Packing</TableHead>
-                      <TableHead>DO</TableHead>
-                      <TableHead>Picking List</TableHead>
-                      <TableHead>Outlet</TableHead>
-                      <TableHead>Cluster</TableHead>
-                      <TableHead className="text-right">Total Qty</TableHead>
-                      <TableHead>Picker</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {list.map((p) => (
-                      <TableRow key={p.id} className="hover:bg-accent/50">
-                        <TableCell className="font-mono font-semibold">{p.packingNumber}</TableCell>
-                        <TableCell className="font-mono">{p.doNumber || '-'}</TableCell>
-                        <TableCell className="font-mono">{p.pickingListNo}</TableCell>
-                        <TableCell className="font-medium">{p.outletNama} <span className="text-muted-foreground">({p.entitas})</span></TableCell>
-                        <TableCell className="font-medium">{p.cluster || '-'}</TableCell>
-                        <TableCell className="text-right">{p.totalQty.toLocaleString('id-ID')}</TableCell>
-                        <TableCell>{p.dibuatOleh || '-'}</TableCell>
-                        <TableCell>
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${STATUS_PILL[p.status] || STATUS_PILL.SIAP_KIRIM}`}>
-                            {p.status.replace(/_/g, ' ')}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right whitespace-nowrap">
-                          <Button size="sm" variant="outline" onClick={() => { setSelected(p); setDetailOpen(true); }}>
-                            Detail
-                          </Button>{' '}
-                          {p.status === 'SIAP_KIRIM' && (
-                            <Button size="sm" onClick={() => markShipped(p)} className="gap-1">
-                              <Send className="h-3.5 w-3.5" /> Terkirim
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {loading ? (
+          <div className="flex justify-center py-12"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
+        ) : list.length === 0 ? (
+          <Card className="mt-4">
+            <CardContent className="text-center py-12 text-sm text-muted-foreground">
+              Belum ada packing list. Packing list terbit setelah Picker mencentang item picking lalu menekan Generate Packing List.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-5 mt-4">
+            {outletGroups.map(([outletName, group]) => {
+              const totalQty = group.reduce((s, p) => s + (p.totalQty || 0), 0);
+              return (
+                <Card key={outletName} className="overflow-hidden">
+                  <CardHeader className="pb-3 border-b border-border bg-muted/20">
+                    <CardTitle className="text-base flex items-center justify-between gap-2 flex-wrap">
+                      <span className="flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-primary" />
+                        <span className="font-bold">Outlet: {outletName}</span>
+                      </span>
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {group.length} packing list · total {totalQty.toLocaleString('id-ID')} qty
+                      </span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Nomor Packing</TableHead>
+                            <TableHead>DO</TableHead>
+                            <TableHead>Picking List</TableHead>
+                            <TableHead>Cluster</TableHead>
+                            <TableHead className="text-right">Total Qty</TableHead>
+                            <TableHead>Picker</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Aksi</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {group.map((p) => (
+                            <TableRow key={p.id} className="hover:bg-accent/50">
+                              <TableCell className="font-mono font-semibold">{p.packingNumber}</TableCell>
+                              <TableCell className="font-mono">{p.doNumber || '-'}</TableCell>
+                              <TableCell className="font-mono">{p.pickingListNo}</TableCell>
+                              <TableCell className="font-medium">{p.cluster || '-'}</TableCell>
+                              <TableCell className="text-right">{p.totalQty.toLocaleString('id-ID')}</TableCell>
+                              <TableCell>{p.dibuatOleh || '-'}</TableCell>
+                              <TableCell>
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${STATUS_PILL[p.status] || STATUS_PILL.SIAP_KIRIM}`}>
+                                  {p.status.replace(/_/g, ' ')}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-right whitespace-nowrap">
+                                <Button size="sm" variant="outline" onClick={() => { setSelected(p); setDetailOpen(true); }}>
+                                  Detail
+                                </Button>{' '}
+                                {p.status === 'SIAP_KIRIM' && (
+                                  <Button size="sm" onClick={() => markShipped(p)} className="gap-1">
+                                    <Send className="h-3.5 w-3.5" /> Terkirim
+                                  </Button>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>

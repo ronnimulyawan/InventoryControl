@@ -293,7 +293,7 @@ function OutboundPageContent() {
       setPackingDone(data.packingNumber);
       setSuccess(`Packing List ${data.packingNumber} berhasil dibuat. Membuka halaman Packing List...`);
       loadChecklist(checklist.pickingListNo);
-      setTimeout(() => router.push('/packing-list'), 1200);
+      setTimeout(() => router.push('/outbound/packing'), 1200);
     } catch (e: any) {
       setError(e.message || 'Gagal generate packing list');
     } finally {
@@ -1114,7 +1114,7 @@ function OutboundPageContent() {
                 <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 text-sm">
                   <CheckCircle2 className="h-4 w-4" />
                   Packing List {packingDone} berhasil dibuat.
-                  <a href="/packing-list" className="underline font-medium">Buka Packing List</a>
+                  <a href="/outbound/packing" className="underline font-medium">Buka Packing List</a>
                 </div>
               )}
               <Button
@@ -1260,7 +1260,7 @@ function OutboundPageContent() {
               <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 text-sm">
                 <CheckCircle2 className="h-4 w-4" />
                 Packing List {packingDone} berhasil dibuat.
-                <a href="/packing-list" className="underline font-medium">Buka Packing List</a>
+                <a href="/outbound/packing" className="underline font-medium">Buka Packing List</a>
               </div>
             )}
             <Button
