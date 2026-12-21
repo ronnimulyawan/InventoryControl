@@ -6,7 +6,6 @@ import { useSession } from 'next-auth/react';
 import {
   FileText,
   ClipboardList,
-  PackageCheck,
   PackagePlus,
   History,
 } from 'lucide-react';
@@ -32,12 +31,6 @@ const TABS: OutboundTab[] = [
     href: '/outbound/picking',
     label: 'Picking',
     icon: ClipboardList,
-    roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'],
-  },
-  {
-    href: '/outbound/packing',
-    label: 'Packing List',
-    icon: PackageCheck,
     roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'],
   },
   {

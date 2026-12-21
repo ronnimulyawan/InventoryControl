@@ -152,7 +152,6 @@ const navSections: NavSection[] = [
     items: [
       { href: '/outbound', icon: FileText, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
       { href: '/outbound/picking', icon: ClipboardList, label: 'Picking', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
-      { href: '/outbound/packing', icon: PackageCheck, label: 'Packing List', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'] },
       { href: '/outbound/request-order', icon: PackagePlus, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse', 'operator'] },
       { href: '/outbound/log', icon: History, label: 'Log Outbound Activity', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'] },
     ],

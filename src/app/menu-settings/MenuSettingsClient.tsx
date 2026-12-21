@@ -33,7 +33,6 @@ const DEFAULT_SECTIONS = [
   { key: 'outbound', label: 'Outbound', items: [
     { href: '/outbound', label: 'Picking List Generator' },
     { href: '/outbound/picking', label: 'Picking' },
-    { href: '/outbound/packing', label: 'Packing List' },
     { href: '/outbound/request-order', label: 'Request Order' },
     { href: '/outbound/log', label: 'Log Outbound Activity' },
   ]},
