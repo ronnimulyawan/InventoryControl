@@ -762,12 +762,12 @@ export function NavBar() {
                   <button
                     onClick={() => toggleSection(section.key)}
                     className={cn(
-                      'w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors hover:bg-sidebar-accent/60',
+                      'w-full flex items-center justify-start gap-2.5 px-3 py-1.5 rounded-lg text-left text-xs font-bold uppercase tracking-wider transition-colors hover:bg-sidebar-accent/60',
                       'text-sidebar-foreground/60'
                     )}
                     style={{ paddingLeft: '0.75rem' }}
                   >
-                    <span className="flex-1 truncate">{section.label}</span>
+                    <span className="flex-1 truncate text-left">{section.label}</span>
                     {!sectionOpen && <ChevronDown className="h-4 w-4 transition-transform rotate-90 text-sidebar-foreground/60" />}
                     {sectionOpen && <ChevronDown className="h-4 w-4 transition-transform rotate-180 text-sidebar-foreground/60" />}
                     {active && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
