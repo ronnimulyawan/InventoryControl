@@ -4,8 +4,8 @@ import { getPackingDetail, setPackingStatus, setPackingVideo } from '@/lib/order
 
 export const dynamic = 'force-dynamic';
 
-const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
-const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
+const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'];
+const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'];
 
 async function gate(roles: string[]) {
   const session = await auth();

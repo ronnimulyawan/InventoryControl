@@ -4,7 +4,7 @@ import { getDeliveryOrders, createDeliveryOrder, getOutletIdForEmail } from '@/l
 
 export const dynamic = 'force-dynamic';
 
-const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'outlet', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
+const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'outlet', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'];
 const CREATE_ROLES = ['super-admin', 'outlet'];
 
 async function gate(roles: string[]) {

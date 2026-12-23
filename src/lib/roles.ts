@@ -12,6 +12,7 @@ export const APP_ROLES = [
   'admin-logistic',
   'leader-stockkeeper',
   'leader-inbound',
+  'inbound',
   'telesales-admin',
   'packing-checker',
 ] as const;
@@ -29,6 +30,7 @@ export const ROLE_LABELS_ID: Record<string, string> = {
   'admin-logistic': 'Admin Logistic',
   'leader-stockkeeper': 'Leader Stockkeeper',
   'leader-inbound': 'Leader Inbound',
+  inbound: 'Inbound',
   'telesales-admin': 'Telesales Admin',
   'packing-checker': 'Packing & Checker',
 };
@@ -63,6 +65,7 @@ export function normalizeRoleInput(input: unknown): AppRole | null {
     leaderstockkeeper: 'leader-stockkeeper',
     leaderstock: 'leader-stockkeeper',
     leaderinbound: 'leader-inbound',
+    inbound: 'inbound',
     telesalesadmin: 'telesales-admin',
     telesales: 'telesales-admin',
     packingchecker: 'packing-checker',
@@ -87,6 +90,7 @@ export const WAREHOUSE_ADMIN_ROLES: readonly string[] = [
   'admin-logistic',
   'leader-stockkeeper',
   'leader-inbound',
+  'inbound',
   'telesales-admin',
 ];
 

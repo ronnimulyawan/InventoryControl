@@ -70,6 +70,7 @@ const ROLE_LABELS: Record<string, string> = {
   'admin-logistic': 'Admin Logistic',
   'leader-stockkeeper': 'Leader Stockkeeper',
   'leader-inbound': 'Leader Inbound',
+  inbound: 'Inbound',
   'telesales-admin': 'Telesales Admin',
   'packing-checker': 'Packing & Checker',
 };
@@ -85,6 +86,7 @@ const ROLE_BADGE: Record<string, string> = {
   'admin-logistic': 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
   'leader-stockkeeper': 'bg-lime-500/20 text-lime-300 border-lime-500/40',
   'leader-inbound': 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+  inbound: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
   'telesales-admin': 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40',
   'packing-checker': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
 };
@@ -124,7 +126,7 @@ const navSections: NavSection[] = [
     icon: LayoutDashboard,
     collapsedLabel: 'Utama',
     items: [
-      { href: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'picker', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
+      { href: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'picker', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { 
         href: '/replenishment', 
         icon: AlertTriangle, 
@@ -149,10 +151,10 @@ const navSections: NavSection[] = [
     icon: Package2,
     collapsedLabel: 'Ops',
     items: [
-      { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
-      { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
-      { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'picker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
-      { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
+      { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'picker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'picker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/labels', icon: QrCode, label: 'Label Rak & QR', roles: ['super-admin', 'manager', 'admin-warehouse'] },
     ],
   },
@@ -162,10 +164,10 @@ const navSections: NavSection[] = [
     icon: Package,
     collapsedLabel: 'Outbound',
     items: [
-      { href: '/outbound', icon: FileText, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
-      { href: '/outbound/picking', icon: ClipboardList, label: 'Picking', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
-      { href: '/outbound/request-order', icon: PackagePlus, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
-      { href: '/outbound/log', icon: History, label: 'Log Outbound Activity', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'] },
+      { href: '/outbound', icon: FileText, label: 'Picking List Generator', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/outbound/picking', icon: ClipboardList, label: 'Picking', roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/outbound/request-order', icon: PackagePlus, label: 'Request Order', roles: ['super-admin', 'manager', 'admin-warehouse', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/outbound/log', icon: History, label: 'Log Outbound Activity', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
     ],
   },
   {
@@ -206,7 +208,7 @@ const navSections: NavSection[] = [
         href: 'https://github.com/ronnimulyawan/InventoryControl/releases/latest/download/AYODONG.apk',
         icon: Download,
         label: 'Download APK AYODONG',
-        roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'purchasing', 'picker', 'outlet', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'],
+        roles: ['super-admin', 'manager', 'operator', 'admin-warehouse', 'purchasing', 'picker', 'outlet', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'],
         badge: 'APK',
         download: true,
       },
@@ -369,18 +371,23 @@ export function NavBar() {
           ]
         : role === 'picker'
           ? [
-              { href: '/outbound/picking', icon: Package, label: 'Picking', active: pathname === '/outbound/picking' || pathname === '/outbound' },
-              { href: '/outbound/packing', icon: PackageCheck, label: 'Packing', active: pathname.startsWith('/outbound/packing') },
               { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
+              { href: '/outbound/picking', icon: Package, label: 'Picking', active: pathname === '/outbound/picking' || pathname === '/outbound' },
+              { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', active: pathname.startsWith('/opname') },
             ]
           : role === 'operator' || role === 'packing-checker'
             ? [
-                { href: '/inbound/staging', icon: PackageOpen, label: 'Staging', active: pathname.startsWith('/inbound/staging') },
+                { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', active: pathname.startsWith('/inbound/staging') },
                 { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
-                { href: '/outbound/picking', icon: Package, label: 'Picking List', active: pathname.startsWith('/outbound') },
-                { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
+                { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', active: pathname.startsWith('/opname') },
               ]
-            : nativeBottomItems;
+            : role === 'leader-inbound' || role === 'inbound'
+              ? [
+                  { href: '/inbound', icon: PlusCircle, label: 'Inbound', active: pathname === '/inbound' || (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/staging')) },
+                  { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', active: pathname.startsWith('/inbound/staging') },
+                  { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
+                ]
+              : nativeBottomItems;
 
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
@@ -914,7 +921,12 @@ export function NavBar() {
         style={{ paddingBottom: 'var(--safe-bottom)' }}
         aria-label="Navigasi bawah aplikasi"
       >
-        <div className={cn('grid', isNativeApp && (role === 'purchasing' || role === 'outlet') ? 'grid-cols-2' : isNativeApp && role === 'picker' ? 'grid-cols-4' : 'grid-cols-5')}>
+        <div
+          className="grid"
+          style={{
+            gridTemplateColumns: `repeat(${(isNativeApp ? nativeItemsForRole.length : bottomNavItems.length) + 1}, minmax(0, 1fr))`,
+          }}
+        >
           {(isNativeApp ? nativeItemsForRole : bottomNavItems).map((item) => (
             <Link
               key={item.href}
@@ -973,25 +985,36 @@ export function NavBar() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="space-y-1">
-              {['super-admin', 'manager', 'admin-warehouse'].includes(role || '') && (
-                <>
+            <div className="space-y-1 max-h-[55vh] overflow-y-auto">
+              {(() => {
+                const shown = new Set(nativeItemsForRole.map((i) => i.href));
+                const seen = new Set<string>();
+                const items = filteredSections
+                  .flatMap((s) => s.items)
+                  .filter((item) => !item.download && !shown.has(item.href) && !seen.has(item.href))
+                  .filter((item) => {
+                    if (seen.has(item.href)) return false;
+                    seen.add(item.href);
+                    return true;
+                  });
+                if (items.length === 0) {
+                  return (
+                    <p className="px-3 py-2 text-xs text-sidebar-foreground/60">
+                      Semua menu utama sudah ada di navigasi bawah.
+                    </p>
+                  );
+                }
+                return items.map((item) => (
                   <Link
-                    href="/reports"
+                    key={item.href}
+                    href={item.href}
                     onClick={() => setLainnyaOpen(false)}
                     className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-sidebar-accent transition-colors font-medium"
                   >
-                    <FileText className="h-5 w-5" /> Report
+                    <item.icon className="h-5 w-5" /> {item.label}
                   </Link>
-                  <Link
-                    href="/calculator"
-                    onClick={() => setLainnyaOpen(false)}
-                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-sidebar-accent transition-colors font-medium"
-                  >
-                    <Calculator className="h-5 w-5" /> Kalkulator Persediaan
-                  </Link>
-                </>
-              )}
+                ));
+              })()}
               <button
                 type="button"
                 onClick={() => {

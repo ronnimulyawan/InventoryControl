@@ -10,7 +10,7 @@ import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
+const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'];
 
 function assertCanWrite(role: string | undefined): string | null {
   if (!role || !WRITE_ROLES.includes(role)) {

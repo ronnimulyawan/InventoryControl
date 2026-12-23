@@ -145,6 +145,13 @@ const ROLE_CONFIG = {
     showInsights: false,
     showQuickActions: true,
   },
+  inbound: {
+    label: 'Inbound',
+    primaryColor: 'bg-blue-600',
+    workTypes: ['picking', 'opname', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
   'telesales-admin': {
     label: 'Telesales Admin',
     primaryColor: 'bg-fuchsia-600',
@@ -177,6 +184,7 @@ export function SmartWorkbench() {
   useEffect(() => {
     if (!detectNativeApp()) return;
     if (role === 'picker') router.replace('/outbound/picking');
+    else if (role === 'leader-inbound' || role === 'inbound') router.replace('/inbound');
     else if (role !== 'purchasing' && role !== 'outlet') router.replace('/inbound/staging');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

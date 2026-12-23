@@ -120,9 +120,11 @@ export async function proxy(request: NextRequest) {
       pathname.startsWith('/outbound') ||
       pathname.startsWith('/packing-list') ||
       pathname.startsWith('/inventory') ||
+      pathname.startsWith('/opname') ||
       pathname.startsWith('/api/outbound') ||
       pathname.startsWith('/api/packing') ||
       pathname.startsWith('/api/inventory') ||
+      pathname.startsWith('/api/stock-opname') ||
       pathname.startsWith('/api/profile') ||
       pathname.startsWith('/api/auth');
     if (!allowed) {
@@ -149,7 +151,7 @@ export async function proxy(request: NextRequest) {
     'admin-warehouse',
     'admin-logistic',
     'leader-stockkeeper',
-    'leader-inbound',
+    'leader-inbound', 'inbound',
     'telesales-admin',
   ];
   const STOCKKEEPER_ROLE_LIST = ['operator', 'packing-checker'];
@@ -188,8 +190,11 @@ export async function proxy(request: NextRequest) {
   }
 
   // Aplikasi Android (selain Purchasing): Dashboard tidak ditampilkan —
-  // halaman utama langsung ke Staging Inbound.
+  // halaman utama langsung ke halaman operasional sesuai role.
   if (pathname === '/' && isNativeApp) {
+    if (role === 'leader-inbound' || role === 'inbound') {
+      return NextResponse.redirect(new URL('/inbound', request.url));
+    }
     return NextResponse.redirect(new URL('/inbound/staging', request.url));
   }
 

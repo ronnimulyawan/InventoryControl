@@ -502,6 +502,7 @@ export default function UsersPage() {
       'admin-logistic': 'bg-indigo-100 text-indigo-800 border-indigo-200',
       'leader-stockkeeper': 'bg-lime-100 text-lime-800 border-lime-200',
       'leader-inbound': 'bg-sky-100 text-sky-800 border-sky-200',
+      inbound: 'bg-blue-100 text-blue-800 border-blue-200',
       'telesales-admin': 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200',
       'packing-checker': 'bg-emerald-100 text-emerald-800 border-emerald-200',
     };
@@ -645,6 +646,7 @@ export default function UsersPage() {
                     <SelectItem value="admin-logistic">Admin Logistic - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
                     <SelectItem value="leader-stockkeeper">Leader Stockkeeper - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
                     <SelectItem value="leader-inbound">Leader Inbound - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
+                    <SelectItem value="inbound">Inbound - Akses sama persis seperti Leader Inbound</SelectItem>
                     <SelectItem value="telesales-admin">Telesales Admin - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
                     <SelectItem value="admin-warehouse">Admin Warehouse - Operasional gudang (Inbound, Staging, Inventory, Outbound, Opname, Label)</SelectItem>
                     <SelectItem value="purchasing">Purchasing - Hanya modul Purchasing (PO, vendor, laporan pembelian)</SelectItem>
@@ -939,6 +941,7 @@ export default function UsersPage() {
                             <SelectItem value="admin-logistic">Admin Logistic</SelectItem>
                             <SelectItem value="leader-stockkeeper">Leader Stockkeeper</SelectItem>
                             <SelectItem value="leader-inbound">Leader Inbound</SelectItem>
+                            <SelectItem value="inbound">Inbound</SelectItem>
                             <SelectItem value="telesales-admin">Telesales Admin</SelectItem>
                             <SelectItem value="admin-warehouse">Admin Warehouse</SelectItem>
                             <SelectItem value="picker">Picker</SelectItem>
@@ -1049,7 +1052,7 @@ export default function UsersPage() {
                 <Shield className="h-4 w-4" /> Role Gudang Tambahan
               </h4>
               <ul className="text-sm text-indigo-700 mt-2 space-y-1">
-                <li>• <b>Admin Logistic, Leader Stockkeeper, Leader Inbound, Telesales Admin</b> — Inbound, Staging Inbound, Stock Opname, Outbound, Picking List Generator, Picking, Request Order, Inventory</li>
+                <li>• <b>Admin Logistic, Leader Stockkeeper, Leader Inbound, Inbound, Telesales Admin</b> — Inbound, Staging Inbound, Stock Opname, Outbound, Picking List Generator, Picking, Request Order, Inventory</li>
                 <li>• <b>Packing &amp; Checker</b> — akses sama persis seperti Stockkeeper</li>
               </ul>
             </div>
