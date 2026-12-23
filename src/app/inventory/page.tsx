@@ -70,6 +70,14 @@ function formatDateLong(isoDate: string): string {
   return format(d, 'dd MMM yyyy', { locale: id });
 }
 
+// Urutan zona rak tujuan transfer: Racking → Floor → Container → Freezer.
+const TRANSFER_ZONE_ORDER: Record<string, number> = {
+  RACKING: 1,
+  FLOOR: 2,
+  CONTAINER: 3,
+  FREEZER: 4,
+};
+
 function InventoryContent() {
   const [data, setData] = useState<StockResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -233,6 +241,7 @@ function InventoryContent() {
   // Transfer stock state
   const [transferLot, setTransferLot] = useState<StockLot | null>(null);
   const [destRacks, setDestRacks] = useState<string[]>([]);
+  const [destRackZones, setDestRackZones] = useState<Record<string, string>>({});
   const [toRackId, setToRackId] = useState('');
   const [rackSearch, setRackSearch] = useState('');
   const [rackListOpen, setRackListOpen] = useState(false);
@@ -257,6 +266,7 @@ function InventoryContent() {
     setTransferError(null);
     setTransferSuccess(null);
     setDestRacks([]);
+    setDestRackZones({});
     setTransferRacksLoading(true);
     try {
       const res = await fetch(
@@ -264,11 +274,41 @@ function InventoryContent() {
       );
       if (!res.ok) throw new Error('Gagal memuat daftar rak tujuan');
       const master = await res.json();
+      const seen = new Set<string>();
       const racks: string[] = (master?.racks || [])
-        .map((r: any) => String(r.rack || ''))
-        .filter((r: string) => r && r.toLowerCase() !== lot.rackId.toLowerCase())
-        .sort();
+        .map((r: any) => ({
+          rack: String(r.rack || '').trim(),
+          jenisLokasi: String(r.locationType || r.jenisLokasi || '').trim().toUpperCase(),
+        }))
+        .filter((r: { rack: string }) => r.rack && r.rack.toLowerCase() !== lot.rackId.toLowerCase())
+        .filter((r: { rack: string }) => {
+          const key = r.rack.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .sort(
+          (
+            a: { rack: string; jenisLokasi: string },
+            b: { rack: string; jenisLokasi: string }
+          ) => {
+            const zoneA = TRANSFER_ZONE_ORDER[a.jenisLokasi] ?? 99;
+            const zoneB = TRANSFER_ZONE_ORDER[b.jenisLokasi] ?? 99;
+            if (zoneA !== zoneB) return zoneA - zoneB;
+            return a.rack.localeCompare(b.rack, 'id', {
+              numeric: true,
+              sensitivity: 'base',
+            });
+          }
+        )
+        .map((r: { rack: string }) => r.rack);
+      const zones: Record<string, string> = {};
+      for (const r of master?.racks || []) {
+        const rackId = String(r.rack || '').trim();
+        if (rackId) zones[rackId] = String(r.locationType || r.jenisLokasi || '').trim().toUpperCase();
+      }
       setDestRacks(racks);
+      setDestRackZones(zones);
     } catch (e) {
       setTransferError(e instanceof Error ? e.message : 'Gagal memuat daftar rak tujuan');
     } finally {
@@ -1165,8 +1205,15 @@ function InventoryContent() {
                               setRackListOpen(false);
                             }}
                           >
-                            <span className="font-mono">{rack}</span>
-                            {rack === toRackId && <Check className="h-4 w-4" />}
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono">{rack}</span>
+                              {destRackZones[rack] && (
+                                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  {destRackZones[rack]}
+                                </span>
+                              )}
+                            </span>
+                            {rack === toRackId && <Check className="h-4 w-4 shrink-0" />}
                           </button>
                         ))
                       )}
