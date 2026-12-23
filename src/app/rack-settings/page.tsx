@@ -54,6 +54,8 @@ export default function RackSettingsPage() {
   const [racks, setRacks] = useState<RackSetting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [entityFilter, setEntityFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -244,8 +246,37 @@ export default function RackSettingsPage() {
     }
   };
 
-  const handleExportRacks = () => {
-    window.open(`/api/rack-settings/export?ent=${entityFilter}`, '_blank');
+  const handleExportRacks = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      // Unduh lewat fetch + blob agar tidak diblokir pemblokir popup / WebView
+      // dan cookie sesi login tetap terkirim.
+      const res = await fetch(`/api/rack-settings/export?ent=${encodeURIComponent(entityFilter)}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || 'Gagal mengunduh daftar rak');
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get('Content-Disposition') || '';
+      const match = /filename="?([^";]+)"?/i.exec(disp);
+      const filename =
+        match?.[1] || `Rak_${entityFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Gagal mengunduh daftar rak');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleImportRacks = async () => {
@@ -311,18 +342,31 @@ export default function RackSettingsPage() {
           </Button>
           )}
           <Button
+            type="button"
             variant="outline"
             data-file-action
             onClick={handleExportRacks}
+            disabled={exporting}
             className="items-center justify-center gap-2"
           >
-            <Download className="h-4 w-4" /> Download Excel
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}{' '}
+            {exporting ? 'Mengunduh...' : 'Download Excel'}
           </Button>
           <Button variant="outline" onClick={fetchData} className="items-center justify-center gap-2">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
           </Button>
         </div>
       </div>
+
+      {exportError && (
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-sm">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0" /> {exportError}
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
