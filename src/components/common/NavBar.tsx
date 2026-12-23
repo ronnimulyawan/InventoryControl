@@ -384,13 +384,23 @@ export function NavBar() {
     },
   ];
 
-  // Super Admin memakai menu bawah lama; role lain memakai menu standar aplikasi.
+  // Super Admin memakai menu bawah lama; role Outlet hanya Order Outlet;
+  // role lain memakai menu standar aplikasi.
   const mobileBottomItems =
     role === 'super-admin'
       ? isNativeApp
         ? nativeBottomItems
         : bottomNavItems
-      : commonAppBottomItems;
+      : role === 'outlet'
+        ? [
+            {
+              href: '/order-outlet',
+              icon: PackagePlus,
+              label: 'Order',
+              active: pathname.startsWith('/order-outlet'),
+            },
+          ]
+        : commonAppBottomItems;
 
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
