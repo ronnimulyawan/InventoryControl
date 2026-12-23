@@ -264,6 +264,65 @@ export async function DELETE(request: Request) {
     if (denied) return NextResponse.json({ error: denied }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
+
+    // Hapus massal beberapa rak sekaligus: ?rackIds=A1,A2,A3
+    const rackIdsParam = searchParams.get('rackIds');
+    if (rackIdsParam !== null) {
+      const ids = [...new Set(
+        rackIdsParam
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )];
+      if (ids.length === 0) {
+        return NextResponse.json({ error: 'Tidak ada rak yang dipilih untuk dihapus' }, { status: 400 });
+      }
+
+      const warehouse = await getWarehouse();
+      const totals = await getRackStockTotals();
+      const byLower = new Map(warehouse.map((w) => [w.rackId.toLowerCase(), w]));
+      const deleted: string[] = [];
+      const failed: Array<{ rackId: string; reason: string }> = [];
+
+      for (const id of ids) {
+        const rack = byLower.get(id.toLowerCase());
+        if (!rack) {
+          failed.push({ rackId: id, reason: 'Rak tidak ditemukan' });
+          continue;
+        }
+        const netQty = totals.get(rack.rackId) || 0;
+        if (netQty !== 0) {
+          failed.push({
+            rackId: rack.rackId,
+            reason: `Masih memiliki stok bersih ${netQty}. Kosongkan dulu sebelum menghapus.`,
+          });
+          continue;
+        }
+        try {
+          await deleteRack(rack.rackId);
+          deleted.push(rack.rackId);
+          try {
+            await logAuditAction({
+              userId: session?.user?.email || 'unknown',
+              action: 'DELETE',
+              entity: 'physical_warehouse',
+              recordId: rack.rackId,
+              oldValues: rack as unknown as Record<string, unknown>,
+            });
+          } catch (auditErr) {
+            console.error('Delete rack audit failed (non-fatal):', auditErr);
+          }
+        } catch (err) {
+          failed.push({
+            rackId: rack.rackId,
+            reason: err instanceof Error ? err.message : 'Gagal menghapus rak',
+          });
+        }
+      }
+
+      return NextResponse.json({ success: failed.length === 0, deleted, failed });
+    }
+
     const rackId = (searchParams.get('rackId') || '').trim();
     if (!rackId) {
       return NextResponse.json({ error: 'Parameter rackId wajib diisi' }, { status: 400 });

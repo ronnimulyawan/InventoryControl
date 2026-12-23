@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -67,6 +67,15 @@ export default function RackSettingsPage() {
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [rowSaved, setRowSaved] = useState<string | null>(null);
 
+  // Pilih beberapa rak (checkbox) untuk dihapus massal.
+  const [selectedRacks, setSelectedRacks] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
+  const [bulkDeleteFailed, setBulkDeleteFailed] = useState<
+    Array<{ rackId: string; reason: string }>
+  >([]);
+
   // Add rack state
   const [addOpen, setAddOpen] = useState(false);
   const [newRackId, setNewRackId] = useState('');
@@ -104,6 +113,11 @@ export default function RackSettingsPage() {
       const json = await res.json();
       const list: RackSetting[] = json.racks || [];
       setRacks(list);
+      setSelectedRacks((prev) => {
+        if (prev.size === 0) return prev;
+        const available = new Set(list.map((r) => r.rackId));
+        return new Set([...prev].filter((id) => available.has(id)));
+      });
       setDrafts((prev) => {
         const next: Record<string, string> = { ...prev };
         for (const r of list) {
@@ -226,6 +240,15 @@ export default function RackSettingsPage() {
     }
   };
 
+  const toggleRackSelection = (rackId: string, checked: boolean) => {
+    setSelectedRacks((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(rackId);
+      else next.delete(rackId);
+      return next;
+    });
+  };
+
   const handleDeleteRack = async () => {
     if (!deleteTarget) return;
     setDeleteLoading(true);
@@ -299,6 +322,70 @@ export default function RackSettingsPage() {
       setImportError(e instanceof Error ? e.message : 'Gagal mengimpor rak');
     } finally {
       setImportLoading(false);
+    }
+  };
+
+  // Urutkan A-Z berdasarkan nomor rak (natural: A0102 sebelum A01010).
+  const sortedRacks = useMemo(
+    () =>
+      [...racks].sort((a, b) =>
+        a.rackId.localeCompare(b.rackId, 'id', { numeric: true, sensitivity: 'base' })
+      ),
+    [racks]
+  );
+
+  const allVisibleSelected =
+    sortedRacks.length > 0 && sortedRacks.every((r) => selectedRacks.has(r.rackId));
+
+  const toggleSelectAllVisible = () => {
+    setSelectedRacks((prev) => {
+      if (allVisibleSelected) {
+        const next = new Set(prev);
+        for (const r of sortedRacks) next.delete(r.rackId);
+        return next;
+      }
+      const next = new Set(prev);
+      for (const r of sortedRacks) next.add(r.rackId);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = Array.from(selectedRacks);
+    if (ids.length === 0) return;
+    setBulkDeleteLoading(true);
+    setBulkDeleteError(null);
+    setBulkDeleteFailed([]);
+    try {
+      const res = await fetch(
+        `/api/rack-settings?rackIds=${encodeURIComponent(ids.join(','))}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || 'Gagal menghapus rak yang dipilih');
+      }
+      const deleted: string[] = Array.isArray(data?.deleted) ? data.deleted : [];
+      const failed: Array<{ rackId: string; reason: string }> = Array.isArray(data?.failed)
+        ? data.failed
+        : [];
+      if (deleted.length > 0) {
+        const deletedSet = new Set(deleted);
+        setRacks((prev) => prev.filter((r) => !deletedSet.has(r.rackId)));
+      }
+      setSelectedRacks(new Set(failed.map((f) => f.rackId)));
+      if (failed.length > 0) {
+        setBulkDeleteFailed(failed);
+        setBulkDeleteError(
+          `${deleted.length} rak terhapus, ${failed.length} rak gagal dihapus:`
+        );
+      } else {
+        setBulkDeleteOpen(false);
+      }
+    } catch (e) {
+      setBulkDeleteError(e instanceof Error ? e.message : 'Gagal menghapus rak yang dipilih');
+    } finally {
+      setBulkDeleteLoading(false);
     }
   };
 
@@ -416,7 +503,35 @@ export default function RackSettingsPage() {
       {/* Table */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Daftar Rak &amp; Batas Qty</CardTitle>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <CardTitle className="text-base">Daftar Rak &amp; Batas Qty</CardTitle>
+            {isSuperAdmin && selectedRacks.size > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-muted-foreground">
+                  {selectedRacks.size} rak dipilih
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelectedRacks(new Set())}
+                >
+                  Batal pilih
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="gap-1.5"
+                  onClick={() => {
+                    setBulkDeleteError(null);
+                    setBulkDeleteFailed([]);
+                    setBulkDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Hapus Terpilih ({selectedRacks.size})
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {error ? (
@@ -437,6 +552,18 @@ export default function RackSettingsPage() {
               <Table>
                 <TableHeader className="sticky top-0 bg-popover/95 backdrop-blur-md z-10">
                   <TableRow>
+                    {isSuperAdmin && (
+                      <TableHead className="w-10 text-center">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-primary cursor-pointer"
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAllVisible}
+                          aria-label="Pilih semua rak"
+                          title="Pilih semua rak"
+                        />
+                      </TableHead>
+                    )}
                     <TableHead className="w-36">Nomor Rak</TableHead>
                     <TableHead className="w-32">Zona</TableHead>
                     <TableHead className="w-24 text-center">Entitas</TableHead>
@@ -447,11 +574,24 @@ export default function RackSettingsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {racks.map((rack) => (
+                  {sortedRacks.map((rack) => (
                     <TableRow
                       key={rack.rackId}
-                      className="odd:bg-muted/30 hover:bg-accent/60 transition-colors"
+                      className={`odd:bg-muted/30 hover:bg-accent/60 transition-colors ${
+                        selectedRacks.has(rack.rackId) ? 'bg-primary/10' : ''
+                      }`}
                     >
+                      {isSuperAdmin && (
+                        <TableCell className="text-center">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-primary cursor-pointer"
+                            checked={selectedRacks.has(rack.rackId)}
+                            onChange={(e) => toggleRackSelection(rack.rackId, e.target.checked)}
+                            aria-label={`Pilih rak ${rack.rackId}`}
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="font-mono text-sm font-medium">
                         {rack.rackId}
                       </TableCell>
@@ -577,6 +717,74 @@ export default function RackSettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Bulk Delete Racks Dialog */}
+      <Dialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!bulkDeleteLoading) {
+            setBulkDeleteOpen(open);
+            if (!open) {
+              setBulkDeleteError(null);
+              setBulkDeleteFailed([]);
+            }
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" /> Hapus {selectedRacks.size} Rak Terpilih?
+            </DialogTitle>
+            <DialogDescription>
+              Rak yang masih memiliki stok bersih selain nol tidak dapat dihapus dan akan
+              dilaporkan di bawah. Penghapusan bersifat permanen.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-48 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(selectedRacks).sort().map((id) => (
+                <span key={id} className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs">
+                  {id}
+                </span>
+              ))}
+            </div>
+          </div>
+          {bulkDeleteError && (
+            <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg space-y-1">
+              <p className="font-medium">{bulkDeleteError}</p>
+              {bulkDeleteFailed.map((f) => (
+                <p key={f.rackId} className="text-xs">
+                  <span className="font-mono font-semibold">{f.rackId}</span>: {f.reason}
+                </p>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkDeleteOpen(false)}
+              disabled={bulkDeleteLoading}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleBulkDelete}
+              disabled={bulkDeleteLoading || selectedRacks.size === 0}
+            >
+              {bulkDeleteLoading ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="mr-2 h-4 w-4" />
+              )}
+              {bulkDeleteLoading ? 'Menghapus...' : `Ya, Hapus ${selectedRacks.size} Rak`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add Rack Dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
