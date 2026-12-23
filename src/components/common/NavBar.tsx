@@ -994,7 +994,15 @@ export function NavBar() {
                 const seen = new Set<string>();
                 const items = filteredSections
                   .flatMap((s) => s.items)
-                  .filter((item) => !item.download && !shown.has(item.href) && !seen.has(item.href))
+                  .filter(
+                    (item) =>
+                      !item.download &&
+                      !shown.has(item.href) &&
+                      !seen.has(item.href) &&
+                      // Picking List Generator tidak ditampilkan di menu Lainnya aplikasi
+                      // untuk role selain Super Admin.
+                      !(role !== 'super-admin' && item.href === '/outbound')
+                  )
                   .filter((item) => {
                     if (seen.has(item.href)) return false;
                     seen.add(item.href);
