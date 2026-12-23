@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadWorkbook } from '@/lib/download-xlsx';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import type { PackingList } from '@/lib/order-outlet';
 
 const STATUS_PILL: Record<string, string> = {
@@ -42,24 +43,32 @@ export default function PackingListClient() {
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
 
-  async function load() {
-    setLoading(true);
-    setError(null);
+  async function load(silent = false) {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const res = await fetch('/api/packing?limit=200');
+      const res = await fetch('/api/packing?limit=200', { cache: 'no-store' });
       const json = await res.json().catch(() => null);
-      if (!res.ok) setError(json?.error || 'Gagal memuat packing list.');
-      else setList(Array.isArray(json) ? json : []);
+      if (!res.ok) {
+        if (!silent) setError(json?.error || 'Gagal memuat packing list.');
+      } else {
+        setList(Array.isArray(json) ? json : []);
+        if (silent) setError(null);
+      }
     } catch {
-      setError('Gagal memuat packing list.');
+      if (!silent) setError('Gagal memuat packing list.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
     load();
   }, []);
+
+  useRealtimeSync(() => load(true), { intervalMs: 2500 });
 
   async function markShipped(packing: PackingList) {
     if (!packing.videoUrl) {

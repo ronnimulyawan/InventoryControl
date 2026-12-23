@@ -27,6 +27,7 @@ import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { useNativeApp } from '@/hooks/useNativeApp';
 import { useAndroidBack } from '@/hooks/useAndroidBack';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 
 interface StagedLot {
   skuName: string;
@@ -59,24 +60,27 @@ export default function StagingPage() {
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
 
-  const fetchLots = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchLots = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await fetch('/api/inbound/staging');
+      const res = await fetch('/api/inbound/staging', { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat antrean staging');
       const json = await res.json();
       setLots(json.lots || []);
+      setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat antrean staging');
+      if (!silent) setError(e instanceof Error ? e.message : 'Gagal memuat antrean staging');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchLots();
   }, [fetchLots]);
+
+  // Sinkron realtime: muat ulang antrean saat ada perubahan dari perangkat lain.
+  useRealtimeSync(() => fetchLots(true), { intervalMs: 2500 });
 
   const openPlace = async (lot: StagedLot) => {
     setSelected(lot);
@@ -151,7 +155,7 @@ export default function StagingPage() {
             <PackageOpen className="h-6 w-6 text-primary" /> Staging Inbound
           </h1>
         </div>
-        <Button onClick={fetchLots} className="items-center justify-center gap-2 self-start lg:self-auto">
+        <Button onClick={() => fetchLots()} className="items-center justify-center gap-2 self-start lg:self-auto">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
         </Button>
       </div>

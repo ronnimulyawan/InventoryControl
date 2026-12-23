@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { useEntity } from '@/hooks/useEntity';
 import { useNativeApp } from '@/hooks/useNativeApp';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { useSession } from 'next-auth/react';
@@ -218,8 +219,8 @@ function StockOpnamePageContent() {
     try {
       const ent = entity === 'ALL' ? '' : entity;
       const [res, catalogRes] = await Promise.all([
-        fetch(`/api/stock-opname?action=list${ent ? `&ent=${ent}` : ''}`),
-        fetch('/api/sku?action=list'),
+        fetch(`/api/stock-opname?action=list${ent ? `&ent=${ent}` : ''}`, { cache: 'no-store' }),
+        fetch('/api/sku?action=list', { cache: 'no-store' }),
       ]);
       if (res.ok) {
         const rows: OpnameRow[] = await res.json();
@@ -255,22 +256,39 @@ function StockOpnamePageContent() {
     return () => { Object.values(timers).forEach((t) => clearTimeout(t)); };
   }, []);
 
-  async function loadHistory() {
-    setHistLoading(true);
+  async function loadHistory(silent = false) {
+    if (!silent) setHistLoading(true);
     try {
       const res = await fetch(
-        `/api/stock-opname?action=history&from=${histFrom}&to=${histTo}&ent=${entity}`
+        `/api/stock-opname?action=history&from=${histFrom}&to=${histTo}&ent=${entity}`,
+        { cache: 'no-store' }
       );
-      setHistRows(res.ok ? await res.json() : []);
+      if (res.ok) setHistRows(await res.json());
     } catch (e) {
       console.error('Failed to load opname history', e);
-      setHistRows([]);
+      if (!silent) setHistRows([]);
     } finally {
-      setHistLoading(false);
+      if (!silent) setHistLoading(false);
     }
   }
 
   useEffect(() => { loadHistory(); }, [entity]);
+
+  // Sinkron realtime Stock Opname. Ditunda bila pengguna sedang mengetik /
+  // menyimpan SOH agar input tidak terganggu; dicoba lagi pada polling berikutnya.
+  useRealtimeSync(async () => {
+    const active = typeof document !== 'undefined'
+      ? (document.activeElement as HTMLElement | null)
+      : null;
+    const tag = active?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return false;
+    if (Object.keys(saveTimers.current).length > 0) return false;
+    if (Object.keys(pendingRef.current).length > 0) return false;
+    if (Object.values(inFlightRef.current).some(Boolean)) return false;
+    if (calcTarget !== null) return false;
+    await loadData(true);
+    if (!isSK) await loadHistory(true);
+  }, { intervalMs: 2500 });
 
   function handleExportHistory() {
     if (histRows.length === 0) return;
@@ -834,7 +852,7 @@ function StockOpnamePageContent() {
                 className="w-40"
                 aria-label="Sampai tanggal"
               />
-              <Button variant="outline" size="sm" onClick={loadHistory} disabled={histLoading}>
+              <Button variant="outline" size="sm" onClick={() => loadHistory()} disabled={histLoading}>
                 {histLoading ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (

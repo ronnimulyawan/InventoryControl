@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { EntityFilter } from '@/lib/google-sheets';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function GET(request: NextRequest) {
   const stream = new TransformStream();
@@ -19,17 +20,41 @@ export async function GET(request: NextRequest) {
     await writer.write(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
   };
 
-  const initial = await getDashboardData();
-  send(initial);
+  const getSyncVersion = async (): Promise<string | null> => {
+    try {
+      const { data } = await supabaseAdmin
+        .from('sync_state')
+        .select('version')
+        .eq('id', 1)
+        .maybeSingle();
+      return data?.version != null ? String(data.version) : null;
+    } catch {
+      return null;
+    }
+  };
 
+  let lastVersion = await getSyncVersion();
+  const initial = await getDashboardData();
+  await send(initial);
+
+  let tick = 0;
   const interval = setInterval(async () => {
     try {
+      tick++;
+      const version = await getSyncVersion();
+      if (version !== null) {
+        if (version === lastVersion) return;
+        lastVersion = version;
+      } else if (tick % 4 !== 0) {
+        // Fallback bila tabel sync_state belum tersedia: cek tiap ~10 detik.
+        return;
+      }
       const data = await getDashboardData();
-      send(data);
+      await send(data);
     } catch (e) {
       console.error('SSE Error:', e);
     }
-  }, 30000);
+  }, 2500);
 
   // Clean up on disconnect
   request.signal.onabort = () => {

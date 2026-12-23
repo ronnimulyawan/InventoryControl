@@ -22,6 +22,7 @@ import {
 import { ENTITY_COLORS } from '@/lib/constants';
 import { useEntity } from '@/hooks/useEntity';
 import { useNativeApp } from '@/hooks/useNativeApp';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 
 interface PickingItem {
@@ -70,26 +71,36 @@ export default function PickingClient() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  const fetchLists = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchLists = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const res = await fetch(`/api/outbound/history?ent=${encodeURIComponent(entity)}`);
+      const res = await fetch(`/api/outbound/history?ent=${encodeURIComponent(entity)}`, {
+        cache: 'no-store',
+      });
       if (redirectToLoginIfUnauthorized(res)) return;
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error || 'Gagal memuat picking list');
       setLists(Array.isArray(json.transactions) ? json.transactions : []);
+      if (silent) setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat picking list');
-      setLists([]);
+      if (!silent) {
+        setError(e instanceof Error ? e.message : 'Gagal memuat picking list');
+        setLists([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
 
   useEffect(() => {
     fetchLists();
   }, [fetchLists]);
+
+  // Sinkron realtime daftar picking antar perangkat.
+  useRealtimeSync(() => fetchLists(true), { intervalMs: 2500 });
 
   const loadChecklist = useCallback(async (pickingListNo: string) => {
     if (!pickingListNo.trim()) return;
@@ -217,7 +228,7 @@ export default function PickingClient() {
           <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${ENTITY_COLORS[entity].badge}`}>
             <Globe className="h-3 w-3" /> {entityLabel}
           </span>
-          <Button variant="outline" size="sm" onClick={fetchLists} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => fetchLists()} disabled={loading}>
             <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
           </Button>
         </div>

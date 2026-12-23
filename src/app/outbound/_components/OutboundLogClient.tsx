@@ -29,6 +29,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { downloadFromEndpoint } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 
@@ -78,29 +79,36 @@ export default function OutboundLogClient() {
   const [selectedTx, setSelectedTx] = useState<OutboundTransaction | null>(null);
   const [exportingNo, setExportingNo] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams({ ent: entityFilter });
       if (date) {
         params.set('from', date);
         params.set('to', date);
       }
-      const res = await fetch(`/api/outbound/history?${params.toString()}`);
+      const res = await fetch(`/api/outbound/history?${params.toString()}`, {
+        cache: 'no-store',
+      });
       if (!res.ok) throw new Error('Gagal memuat riwayat outbound');
       const json = await res.json();
       setData(json);
+      if (silent) setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat riwayat outbound');
+      if (!silent) setError(e instanceof Error ? e.message : 'Gagal memuat riwayat outbound');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entityFilter, date]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useRealtimeSync(() => fetchData(true), { intervalMs: 2500 });
 
   const toggleExpand = (no: string) => {
     setExpanded((prev) => ({ ...prev, [no]: !prev[no] }));
@@ -138,7 +146,7 @@ export default function OutboundLogClient() {
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 sm:shrink-0">
-          <Button onClick={fetchData} className="items-center justify-center gap-2">
+          <Button onClick={() => fetchData()} className="items-center justify-center gap-2">
             <RefreshCw className="h-4 w-4" /> Segarkan
           </Button>
         </div>

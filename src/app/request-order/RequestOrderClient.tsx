@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { ClipboardList, Loader2, Search, AlertTriangle, Zap } from 'lucide-react';
 import type { DeliveryOrder } from '@/lib/order-outlet';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 
 const DO_PILL: Record<string, string> = {
   MENUNGGU: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
@@ -65,22 +66,27 @@ export default function RequestOrderClient() {
     router.push(`/outbound?do=${encodeURIComponent(queue[0])}`);
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams();
       if (search.trim()) params.set('q', search.trim());
       if (statusFilter) params.set('status', statusFilter);
-      const res = await fetch(`/api/request-order?${params.toString()}`);
+      const res = await fetch(`/api/request-order?${params.toString()}`, { cache: 'no-store' });
       const json = await res.json().catch(() => null);
-      if (!res.ok) setError(json?.error || 'Gagal memuat Request Order.');
-      else setOrders(Array.isArray(json) ? json : []);
-      setCheckedDos(new Set());
+      if (!res.ok) {
+        if (!silent) setError(json?.error || 'Gagal memuat Request Order.');
+      } else {
+        setOrders(Array.isArray(json) ? json : []);
+        if (!silent) setCheckedDos(new Set());
+      }
     } catch {
-      setError('Gagal memuat Request Order.');
+      if (!silent) setError('Gagal memuat Request Order.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [search, statusFilter]);
 
@@ -88,6 +94,8 @@ export default function RequestOrderClient() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useRealtimeSync(() => load(true), { intervalMs: 2500 });
 
   const openDetail = async (doRow: DeliveryOrder) => {
     setSelected(doRow);
@@ -151,7 +159,7 @@ export default function RequestOrderClient() {
             </button>
           ))}
         </div>
-        <Button onClick={load} disabled={loading} className="gap-1.5">
+        <Button onClick={() => load()} disabled={loading} className="gap-1.5">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Cari
         </Button>
         {checkedDos.size > 0 && (

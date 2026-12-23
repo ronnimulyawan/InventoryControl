@@ -5,6 +5,7 @@ import { useEntity } from '@/hooks/useEntity';
 import { useNativeApp } from '@/hooks/useNativeApp';
 import { useSession } from 'next-auth/react';
 import { downloadFromEndpoint } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -114,26 +115,31 @@ function InventoryContent() {
   const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
   const [bulkDeleteDone, setBulkDeleteDone] = useState<number | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams({ ent: entityFilter, asOf: asOfDate });
-      const res = await fetch(`/api/inventory/stock?${params.toString()}`);
+      const res = await fetch(`/api/inventory/stock?${params.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat stok gudang');
       const json = await res.json();
       setData(json);
-      setSelectedKeys(new Set());
+      if (!silent) setSelectedKeys(new Set());
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat stok gudang');
+      if (!silent) setError(e instanceof Error ? e.message : 'Gagal memuat stok gudang');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entityFilter, asOfDate]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Sinkron realtime stok antara sistem & aplikasi Android.
+  useRealtimeSync(() => fetchData(true), { intervalMs: 2500 });
 
   const lots = useMemo(() => {
     const rows = data?.lots ?? [];
@@ -569,7 +575,7 @@ function InventoryContent() {
             <Upload className="h-4 w-4" /> Import Excel
           </Button>
           )}
-          <Button onClick={fetchData} className="items-center justify-center gap-2">
+          <Button onClick={() => fetchData()} className="items-center justify-center gap-2">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
           </Button>
         </div>
