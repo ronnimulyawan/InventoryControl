@@ -22,6 +22,7 @@ import {
   PackageSearch,
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import type { AnalyticsResult, AnalyticsItem, AbcClass } from '@/lib/analytics';
 import { saveBlob } from '@/lib/download';
 
@@ -107,18 +108,21 @@ export function AnalyticsPageContent() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const res = await fetch(`/api/analytics?ent=${entity}`);
+      const res = await fetch(`/api/analytics?ent=${entity}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat analisis lanjutan');
       const json: AnalyticsResult = await res.json();
       setData(json);
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
 
@@ -134,6 +138,11 @@ export function AnalyticsPageContent() {
       router.push('/login');
     }
   }, [session, status, router, fetchData]);
+
+  useRealtimeSync(() => fetchData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
 
   const filteredItems = data
     ? filterAnalyticsItems(data.items, { search, classification: classFilter })
@@ -234,7 +243,7 @@ export function AnalyticsPageContent() {
           >
             {entityLabel}
           </span>
-          <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => fetchData()} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Muat Ulang
           </Button>

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Loader2, AlertCircle, FileSpreadsheet, PackageSearch } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { saveBlob } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import {
   computeAbcClassification,
   computeSlottingRecommendations,
@@ -78,20 +79,28 @@ export function SlottingPageContent() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const res = await fetch(`/api/warehouse/slotting?ent=${entity}`);
+      const res = await fetch(`/api/warehouse/slotting?ent=${entity}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat rekomendasi slotting');
       const json: SlottingRecommendation[] = await res.json();
       setRows(Array.isArray(json) ? json : []);
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
+
+  useRealtimeSync(() => fetchData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
 
   useEffect(() => {
     if (status === 'authenticated') {

@@ -45,6 +45,7 @@ import {
 import * as XLSX from 'xlsx';
 import type { Vendor, GudangDest, PurchaseOrder, PurchasingReport } from '@/lib/purchasing';
 import { downloadWorkbook } from '@/lib/download-xlsx';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 
 type Tab = 'buat' | 'list' | 'riwayat' | 'actual' | 'report' | 'vendor' | 'gudang';
 
@@ -173,9 +174,9 @@ export default function PurchasingClient() {
   const loadMaster = useCallback(async () => {
     try {
       const [vRes, gRes, sRes] = await Promise.all([
-        fetch('/api/purchasing/vendors'),
-        fetch('/api/purchasing/gudang'),
-        fetch('/api/sku?action=names'),
+        fetch('/api/purchasing/vendors', { cache: 'no-store' }),
+        fetch('/api/purchasing/gudang', { cache: 'no-store' }),
+        fetch('/api/sku?action=names', { cache: 'no-store' }),
       ]);
       const vJson = await vRes.json().catch(() => null);
       if (!vRes.ok) {
@@ -194,20 +195,25 @@ export default function PurchasingClient() {
     }
   }, []);
 
-  const loadOrders = useCallback(async () => {
-    setListLoading(true);
+  const loadOrders = useCallback(async (silent = false) => {
+    if (!silent) setListLoading(true);
     try {
       const params = new URLSearchParams();
       if (listQuery.trim()) params.set('q', listQuery.trim());
       if (listStatus) params.set('status', listStatus);
-      const res = await fetch(`/api/purchasing/orders?${params.toString()}`);
+      const res = await fetch(`/api/purchasing/orders?${params.toString()}`, {
+        cache: 'no-store',
+      });
       const json = await res.json().catch(() => null);
-      if (!res.ok) showError(json?.error || 'Gagal memuat daftar PO.');
-      else setOrders(Array.isArray(json) ? json : []);
+      if (!res.ok) {
+        if (!silent) showError(json?.error || 'Gagal memuat daftar PO.');
+      } else {
+        setOrders(Array.isArray(json) ? json : []);
+      }
     } catch {
-      showError('Gagal memuat daftar PO.');
+      if (!silent) showError('Gagal memuat daftar PO.');
     } finally {
-      setListLoading(false);
+      if (!silent) setListLoading(false);
     }
   }, [listQuery, listStatus]);
 
@@ -216,6 +222,8 @@ export default function PurchasingClient() {
     loadOrders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useRealtimeSync(() => loadOrders(true), { intervalMs: 3000, enabled: !!session?.user });
 
   const openDetail = async (po: PurchaseOrder) => {
     setSelectedPo(po);
@@ -848,7 +856,7 @@ export default function PurchasingClient() {
                   <SelectItem value="DITERIMA_PENUH">Diterima Penuh</SelectItem>
                 </SelectContent>
               </Select>
-              <Button onClick={loadOrders} disabled={listLoading} className="gap-1.5">
+              <Button onClick={() => loadOrders()} disabled={listLoading} className="gap-1.5">
                 {listLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Cari
               </Button>
             </div>
@@ -902,7 +910,7 @@ export default function PurchasingClient() {
                 <Label className="text-xs">Sampai Tanggal</Label>
                 <Input type="date" value={histTo} onChange={(e) => setHistTo(e.target.value)} className="w-44" />
               </div>
-              <Button onClick={loadHistory} disabled={histLoading} className="gap-1.5">
+              <Button onClick={() => loadHistory()} disabled={histLoading} className="gap-1.5">
                 {histLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Cari
               </Button>
               <Button variant="outline" onClick={downloadHistoryExcel} disabled={histRows.length === 0} className="gap-1.5">

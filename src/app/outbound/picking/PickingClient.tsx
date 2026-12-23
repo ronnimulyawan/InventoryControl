@@ -99,28 +99,39 @@ export default function PickingClient() {
     fetchLists();
   }, [fetchLists]);
 
-  // Sinkron realtime daftar picking antar perangkat.
-  useRealtimeSync(() => fetchLists(true), { intervalMs: 2500 });
-
-  const loadChecklist = useCallback(async (pickingListNo: string) => {
+  const loadChecklist = useCallback(async (pickingListNo: string, silent = false) => {
     if (!pickingListNo.trim()) return;
-    setCheckLoading(true);
-    setError(null);
+    if (!silent) {
+      setCheckLoading(true);
+      setError(null);
+    }
     try {
       const res = await fetch(
-        `/api/outbound/picking/${encodeURIComponent(pickingListNo.trim())}/check`
+        `/api/outbound/picking/${encodeURIComponent(pickingListNo.trim())}/check`,
+        { cache: 'no-store' }
       );
       if (redirectToLoginIfUnauthorized(res)) return;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Gagal memuat checklist picking');
       setChecklist(data);
-      setPackingDone(null);
+      if (!silent) {
+        setPackingDone(null);
+        setError(null);
+      }
     } catch (e: any) {
-      setError(e.message || 'Gagal memuat checklist picking');
+      if (!silent) setError(e.message || 'Gagal memuat checklist picking');
     } finally {
-      setCheckLoading(false);
+      if (!silent) setCheckLoading(false);
     }
   }, []);
+
+  // Sinkron realtime daftar picking & checklist yang sedang terbuka.
+  useRealtimeSync(async () => {
+    await fetchLists(true);
+    if (checklist?.pickingListNo && !checkLoading && !packingBusy) {
+      await loadChecklist(checklist.pickingListNo, true);
+    }
+  }, { intervalMs: 2500 });
 
   useEffect(() => {
     const pickingParam = searchParams.get('picking');

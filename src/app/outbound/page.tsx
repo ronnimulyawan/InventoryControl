@@ -43,6 +43,7 @@ import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 import { useSession } from 'next-auth/react';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { downloadFromEndpoint } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { Suspense } from 'react';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `/pdf.worker.min.mjs`;
@@ -161,7 +162,7 @@ function OutboundPageContent() {
     let cancelled = false;
     setOperatorLoading(true);
     const ent = entity === 'ALL' ? 'ALL' : entity;
-    fetch(`/api/outbound/history?ent=${encodeURIComponent(ent)}`)
+    fetch(`/api/outbound/history?ent=${encodeURIComponent(ent)}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Gagal memuat picking list'))))
       .then((json) => {
         if (!cancelled) setOperatorLists(json.transactions || []);
@@ -176,6 +177,14 @@ function OutboundPageContent() {
       cancelled = true;
     };
   }, [isStockkeeper, entity, operatorRefreshKey]);
+
+  // Sinkron realtime daftar picking & checklist yang sedang terbuka.
+  useRealtimeSync(async () => {
+    if (isStockkeeper) setOperatorRefreshKey((k) => k + 1);
+    if (checklist?.pickingListNo && !checkLoading && !packingBusy) {
+      await loadChecklist(checklist.pickingListNo, true);
+    }
+  }, { intervalMs: 2500 });
 
   function openChecklistFor(pickingListNo: string) {
     setPickingLoadInput(pickingListNo);
@@ -230,22 +239,23 @@ function OutboundPageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function loadChecklist(pickingListNo: string) {
+  async function loadChecklist(pickingListNo: string, silent = false) {
     if (!pickingListNo.trim()) return;
-    setCheckLoading(true);
+    if (!silent) setCheckLoading(true);
     try {
       const res = await fetch(
-        `/api/outbound/picking/${encodeURIComponent(pickingListNo.trim())}/check`
+        `/api/outbound/picking/${encodeURIComponent(pickingListNo.trim())}/check`,
+        { cache: 'no-store' }
       );
       if (redirectToLoginIfUnauthorized(res)) return;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Gagal memuat checklist picking');
       setChecklist(data);
-      setPackingDone(null);
+      if (!silent) setPackingDone(null);
     } catch (e: any) {
-      setError(e.message || 'Gagal memuat checklist picking');
+      if (!silent) setError(e.message || 'Gagal memuat checklist picking');
     } finally {
-      setCheckLoading(false);
+      if (!silent) setCheckLoading(false);
     }
   }
 

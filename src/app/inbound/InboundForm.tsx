@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +17,8 @@ import { Loader2, ArrowLeft, Check, AlertCircle, PackageOpen, Info } from 'lucid
 import Link from 'next/link';
 import { useEntity } from '@/hooks/useEntity';
 import { useNativeApp } from '@/hooks/useNativeApp';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
+import { jakartaDateKey } from '@/lib/opname-daily';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 
@@ -51,32 +53,40 @@ export default function InboundForm() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const loadSkus = useCallback(async (silent = false) => {
+    if (!silent) setLoadingSkus(true);
+    try {
+      const ent = entity === 'ALL' ? '' : entity;
+      const res = await fetch(`/api/sku?action=names${ent ? `&ent=${ent}` : ''}`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : [];
+        setSkuList(list);
+        setSelectedSku((prev) => {
+          if (prev && list.some((s: any) => (s.namaBarang || s) === prev)) return prev;
+          return list[0]?.namaBarang || list[0] || '';
+        });
+      } else if (!silent) {
+        setSkuList([]);
+        setSelectedSku('');
+      }
+    } catch (err) {
+      console.error('Failed to load SKUs:', err);
+    } finally {
+      if (!silent) setLoadingSkus(false);
+    }
+  }, [entity]);
+
   // Load SKU list for the active entity
   useEffect(() => {
-    setTanggalInbound(new Date().toISOString().split('T')[0]);
-    async function loadSkus() {
-      setLoadingSkus(true);
-      try {
-        const ent = entity === 'ALL' ? '' : entity;
-        const res = await fetch(`/api/sku?action=names${ent ? `&ent=${ent}` : ''}`);
-        if (res.ok) {
-          const data = await res.json();
-          setSkuList(data);
-          if (Array.isArray(data) && data.length > 0) {
-            setSelectedSku(data[0].namaBarang || data[0]);
-          }
-        } else {
-          setSkuList([]);
-          setSelectedSku('');
-        }
-      } catch (err) {
-        console.error('Failed to load SKUs:', err);
-      } finally {
-        setLoadingSkus(false);
-      }
-    }
+    setTanggalInbound(jakartaDateKey());
     loadSkus();
-  }, [entity]);
+  }, [loadSkus]);
+
+  // Sinkron realtime daftar SKU agar sama dengan master/inventory terbaru.
+  useRealtimeSync(() => loadSkus(true), { intervalMs: 3000 });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

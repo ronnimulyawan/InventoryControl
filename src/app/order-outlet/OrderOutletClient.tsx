@@ -32,6 +32,7 @@ import {
   Search,
 } from 'lucide-react';
 import type { Outlet, DeliveryOrder } from '@/lib/order-outlet';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 
 interface SkuOption {
   skuId: string;
@@ -102,18 +103,20 @@ export default function OrderOutletClient() {
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
   }, [skuOptions]);
 
-  const loadDos = useCallback(async () => {
-    setListLoading(true);
+  const loadDos = useCallback(async (silent = false) => {
+    if (!silent) setListLoading(true);
     try {
-      const res = await fetch('/api/order-outlet/orders?limit=100');
+      const res = await fetch('/api/order-outlet/orders?limit=100', { cache: 'no-store' });
       const json = await res.json().catch(() => null);
       if (res.ok && Array.isArray(json)) setMyDos(json);
     } catch {
       // abaikan — daftar tetap kosong dengan pesan di bawah
     } finally {
-      setListLoading(false);
+      if (!silent) setListLoading(false);
     }
   }, []);
+
+  useRealtimeSync(() => loadDos(true), { intervalMs: 3000 });
 
   useEffect(() => {
     (async () => {

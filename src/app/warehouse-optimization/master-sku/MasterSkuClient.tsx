@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { saveBlob } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { formatCurrencyInput, normalizeUnitCost, parseCurrencyInput } from '@/lib/currency-input';
 
@@ -277,14 +278,16 @@ export function MasterSkuPageContent() {
   const userRole = (session?.user as any)?.role as string | undefined;
   const canEdit = userRole === 'super-admin' || userRole === 'manager';
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const entParam = entity === 'ALL' ? '' : `?ent=${entity}`;
       const [catalogRes, stockRes] = await Promise.all([
-        fetch(`/api/catalog${entParam}`),
-        fetch(`/api/inventory/calculator${entParam}`),
+        fetch(`/api/catalog${entParam}`, { cache: 'no-store' }),
+        fetch(`/api/inventory/calculator${entParam}`, { cache: 'no-store' }),
       ]);
       if (!catalogRes.ok || !stockRes.ok) throw new Error('Gagal memuat data master SKU');
       const catalogData = await catalogRes.json();
@@ -310,10 +313,11 @@ export function MasterSkuPageContent() {
         };
       });
       setItems(mapped);
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan.');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
 
@@ -321,6 +325,11 @@ export function MasterSkuPageContent() {
     if (status === 'authenticated') loadData();
     else if (status === 'unauthenticated') router.push('/login');
   }, [status, loadData, router]);
+
+  useRealtimeSync(() => loadData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
 
   const filtered = useMemo(
     () => filterMasterSkus(items, { search, status: statusFilter }),

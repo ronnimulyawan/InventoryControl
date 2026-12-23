@@ -22,6 +22,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import type { AuditLogEntry } from '@/lib/audit';
 import type { CatalogEntry, InventoryLot, LedgerEntry } from '@/lib/db';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
@@ -221,13 +222,20 @@ export function AuditPageContent() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  useRealtimeSync(() => fetchData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
+
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [logsRes, soxRes] = await Promise.all([
-        fetch(`/api/audit?ent=${entity}`),
-        fetch(`/api/compliance/sox?ent=${entity}`),
+        fetch(`/api/audit?ent=${entity}`, { cache: 'no-store' }),
+        fetch(`/api/compliance/sox?ent=${entity}`, { cache: 'no-store' }),
       ]);
 
       if (!logsRes.ok) throw new Error('Gagal memuat audit log');
@@ -238,10 +246,11 @@ export function AuditPageContent() {
 
       setLogs(logsJson.logs || []);
       setReconciliation(soxJson.reconciliation || null);
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
 

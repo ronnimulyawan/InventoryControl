@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { saveBlob } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import type { CatalogEntry, InventoryLot, LedgerEntry } from '@/lib/db';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 
@@ -318,13 +319,15 @@ export function ReportsPageContent() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [reportRes, catalogRes] = await Promise.all([
-        fetch(`/api/inventory/report?ent=${entity}`),
-        fetch(`/api/sku?action=list`),
+        fetch(`/api/inventory/report?ent=${entity}`, { cache: 'no-store' }),
+        fetch(`/api/sku?action=list`, { cache: 'no-store' }),
       ]);
       if (!reportRes.ok) throw new Error('Gagal memuat laporan inventori');
       const json: ReportData = await reportRes.json();
@@ -355,12 +358,18 @@ export function ReportsPageContent() {
         slowMoving: (json.slowMoving || []).filter((item) => isActiveName(item.skuName)),
         velocity: (json.velocity || []).filter((item) => isActiveName(item.skuName)),
       });
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
+
+  useRealtimeSync(() => fetchData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
 
   useEffect(() => {
     if (status === 'authenticated') {

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import { saveBlob } from '@/lib/download';
 import { useSession } from 'next-auth/react';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -123,21 +124,29 @@ function InventoryCalculatorPageContent() {
 
   const entityLabel = entity === 'ALL' ? 'Semua Entitas' : entity;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const ent = entity === 'ALL' ? 'ALL' : entity;
-      const res = await fetch(`/api/inventory/calculator?ent=${ent}`);
+      const res = await fetch(`/api/inventory/calculator?ent=${ent}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat data kalkulator');
       const json: CalculatorResult[] = await res.json();
       setData(Array.isArray(json) ? filterActiveSkus(json) : []);
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
+
+  useRealtimeSync(() => fetchData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
 
   useEffect(() => {
     if (status === 'authenticated') {

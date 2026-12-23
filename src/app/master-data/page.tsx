@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadFromEndpoint } from '@/lib/download';
 import { downloadWorkbook } from '@/lib/download-xlsx';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -93,20 +94,20 @@ export default function MasterDataPage() {
   const [oSaving, setOSaving] = useState(false);
   const [oMsg, setOMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
-  async function loadOutlets() {
-    setOLoading(true);
+  async function loadOutlets(silent = false) {
+    if (!silent) setOLoading(true);
     try {
-      const res = await fetch('/api/order-outlet/outlets');
+      const res = await fetch('/api/order-outlet/outlets', { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setOMsg({ type: 'error', text: data?.error || 'Gagal memuat outlet' });
+        if (!silent) setOMsg({ type: 'error', text: data?.error || 'Gagal memuat outlet' });
         return;
       }
       setOutletsList(Array.isArray(data) ? data : []);
     } catch {
-      setOMsg({ type: 'error', text: 'Gagal memuat outlet' });
+      if (!silent) setOMsg({ type: 'error', text: 'Gagal memuat outlet' });
     } finally {
-      setOLoading(false);
+      if (!silent) setOLoading(false);
     }
   }
 
@@ -303,30 +304,35 @@ export default function MasterDataPage() {
   }, [status, router]);
 
   // ---------- Fetchers ----------
-  const fetchCatalog = useCallback(async () => {
+  const fetchCatalog = useCallback(async (silent = false) => {
     if (!isSuperAdmin) return;
-    setCatLoading(true);
-    setCatError(null);
+    if (!silent) {
+      setCatLoading(true);
+      setCatError(null);
+    }
     try {
-      const res = await fetch(`/api/catalog?ent=${catEntFilter}`);
+      const res = await fetch(`/api/catalog?ent=${catEntFilter}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat katalog');
       const json = await res.json();
       setCatalog(Array.isArray(json) ? json : []);
+      if (silent) setCatError(null);
     } catch (e) {
-      setCatError(e instanceof Error ? e.message : 'Gagal memuat katalog');
+      if (!silent) setCatError(e instanceof Error ? e.message : 'Gagal memuat katalog');
     } finally {
-      setCatLoading(false);
+      if (!silent) setCatLoading(false);
     }
   }, [catEntFilter, isSuperAdmin]);
 
-  const fetchRacks = useCallback(async () => {
+  const fetchRacks = useCallback(async (silent = false) => {
     if (!isSuperAdmin) return;
-    setRackLoading(true);
-    setRackError(null);
+    if (!silent) {
+      setRackLoading(true);
+      setRackError(null);
+    }
     try {
       const params = new URLSearchParams({ ent: rackEntFilter });
       if (rackSearch.trim()) params.set('search', rackSearch.trim());
-      const res = await fetch(`/api/rack-settings?${params.toString()}`);
+      const res = await fetch(`/api/rack-settings?${params.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat rak');
       const json = await res.json();
       const list: RackItem[] = json.racks || [];
@@ -345,10 +351,11 @@ export default function MasterDataPage() {
         }
         return next;
       });
+      if (silent) setRackError(null);
     } catch (e) {
-      setRackError(e instanceof Error ? e.message : 'Gagal memuat rak');
+      if (!silent) setRackError(e instanceof Error ? e.message : 'Gagal memuat rak');
     } finally {
-      setRackLoading(false);
+      if (!silent) setRackLoading(false);
     }
   }, [rackEntFilter, rackSearch, isSuperAdmin]);
 
@@ -359,6 +366,13 @@ export default function MasterDataPage() {
   useEffect(() => {
     if (isSuperAdmin && tab === 'rak') fetchRacks();
   }, [isSuperAdmin, tab, fetchRacks]);
+
+  useRealtimeSync(async () => {
+    if (!isSuperAdmin) return;
+    if (tab === 'katalog') await fetchCatalog(true);
+    else if (tab === 'rak') await fetchRacks(true);
+    else if (tab === 'outlet') await loadOutlets(true);
+  }, { intervalMs: 3000 });
 
   // ---------- Katalog handlers ----------
   const openAddSku = () => {
@@ -717,7 +731,7 @@ export default function MasterDataPage() {
                   <Button data-file-action variant="outline" onClick={handleExportCatalog} className="gap-2">
                     <Download className="h-4 w-4" /> Download Excel
                   </Button>
-                  <Button variant="outline" onClick={fetchCatalog} className="gap-2">
+                  <Button variant="outline" onClick={() => fetchCatalog()} className="gap-2">
                     <RefreshCw className={`h-4 w-4 ${catLoading ? 'animate-spin' : ''}`} /> Segarkan
                   </Button>
                 </div>
@@ -852,7 +866,7 @@ export default function MasterDataPage() {
                     )}{' '}
                     {rackExporting ? 'Mengunduh...' : 'Download Excel'}
                   </Button>
-                  <Button variant="outline" onClick={fetchRacks} className="gap-2">
+                  <Button variant="outline" onClick={() => fetchRacks()} className="gap-2">
                     <RefreshCw className={`h-4 w-4 ${rackLoading ? 'animate-spin' : ''}`} /> Segarkan
                   </Button>
                 </div>
@@ -1033,7 +1047,7 @@ export default function MasterDataPage() {
                 <Button variant="outline" onClick={downloadOutletTemplate} className="gap-2">
                   <Download className="h-4 w-4" /> Download Template
                 </Button>
-                <Button variant="outline" onClick={loadOutlets} disabled={oLoading} className="gap-2">
+                <Button variant="outline" onClick={() => loadOutlets()} disabled={oLoading} className="gap-2">
                   <RefreshCw className={`h-4 w-4 ${oLoading ? 'animate-spin' : ''}`} /> Segarkan
                 </Button>
               </div>

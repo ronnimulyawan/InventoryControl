@@ -14,6 +14,7 @@ import * as XLSX from 'xlsx';
 import { CalculatorResult } from '@/lib/inventory-calculator';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { downloadWorkbook } from '@/lib/download-xlsx';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 
 export interface ReplenishmentItem extends CalculatorResult {
   priority: 'URGENT' | 'HIGH' | 'NORMAL';
@@ -68,23 +69,31 @@ export function ReplenishmentPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const entParam = entity; // ALL benar-benar semua entitas (BBB + BBT)
-      const res = await fetch(`/api/inventory/calculator?ent=${entParam}`);
+      const res = await fetch(`/api/inventory/calculator?ent=${entParam}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat data kalkulator');
       const data: CalculatorResult[] = await res.json();
       const active = filterActiveSkus(data);
       setAllItems(active);
       setItems(filterReplenishmentItems(active));
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+      if (!silent) setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entity]);
+
+  useRealtimeSync(() => fetchData(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated',
+  });
 
   useEffect(() => {
     if (status === 'authenticated') {

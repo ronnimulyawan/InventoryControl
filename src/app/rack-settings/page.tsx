@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import { downloadFromEndpoint } from '@/lib/download';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -103,13 +104,15 @@ export default function RackSettingsPage() {
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams({ ent: entityFilter });
       if (search.trim()) params.set('search', search.trim());
-      const res = await fetch(`/api/rack-settings?${params.toString()}`);
+      const res = await fetch(`/api/rack-settings?${params.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat pengaturan rak');
       const json = await res.json();
       const list: RackSetting[] = json.racks || [];
@@ -143,16 +146,19 @@ export default function RackSettingsPage() {
         for (const r of list) if (next[r.rackId] === undefined) next[r.rackId] = r.status;
         return next;
       });
+      if (silent) setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat pengaturan rak');
+      if (!silent) setError(e instanceof Error ? e.message : 'Gagal memuat pengaturan rak');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entityFilter, search]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useRealtimeSync(() => fetchData(true), { intervalMs: 3000 });
 
   const saveRack = (rack: RackSetting) => {
     const newEnt = entDrafts[rack.rackId] ?? rack.entitas;
@@ -427,7 +433,7 @@ export default function RackSettingsPage() {
             )}{' '}
             {exporting ? 'Mengunduh...' : 'Download Excel'}
           </Button>
-          <Button variant="outline" onClick={fetchData} className="items-center justify-center gap-2">
+          <Button variant="outline" onClick={() => fetchData()} className="items-center justify-center gap-2">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
           </Button>
         </div>

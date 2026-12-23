@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -102,24 +103,29 @@ export default function ProductDetailPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const res = await fetch(`/api/catalog?ent=${entityFilter}`);
+      const res = await fetch(`/api/catalog?ent=${entityFilter}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat data produk');
       const json = await res.json();
       setItems(Array.isArray(json) ? json : []);
+      if (silent) setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat data produk');
+      if (!silent) setError(e instanceof Error ? e.message : 'Gagal memuat data produk');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entityFilter]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useRealtimeSync(() => fetchData(true), { intervalMs: 3000 });
 
   const displayed = useMemo(() => {
     if (!search) return items;
@@ -197,7 +203,7 @@ export default function ProductDetailPage() {
             <PackageSearch className="h-6 w-6 text-primary" /> Info Product
           </h1>
         </div>
-        <Button onClick={fetchData} className="items-center justify-center gap-2 self-start lg:self-auto">
+        <Button onClick={() => fetchData()} className="items-center justify-center gap-2 self-start lg:self-auto">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Segarkan
         </Button>
       </div>

@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { APP_ROLES, ROLE_LABELS_ID, type AppRole } from '@/lib/roles';
 import { downloadWorkbook } from '@/lib/download-xlsx';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { isPrimarySuperAdmin } from '@/lib/super-admins';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
@@ -140,19 +141,24 @@ export default function UsersPage() {
   };
 
   // Fetch users
-  const fetchUsers = useCallback(async () => {
+  const fetchUsers = useCallback(async (silent = false) => {
     try {
-      const res = await fetch('/api/users');
+      const res = await fetch('/api/users', { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat pengguna');
       const data = await res.json();
       setUsers(data.users || []);
     } catch (error) {
-      addToast('error', 'Gagal memuat daftar pengguna');
+      if (!silent) addToast('error', 'Gagal memuat daftar pengguna');
       console.error('Fetch users error:', error);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useRealtimeSync(() => fetchUsers(true), {
+    intervalMs: 3000,
+    enabled: status === 'authenticated' && session?.user?.role === 'super-admin',
+  });
 
   useEffect(() => {
     if (status === 'authenticated') {

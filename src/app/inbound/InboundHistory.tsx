@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useEntity } from '@/hooks/useEntity';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -50,28 +51,33 @@ export default function InboundHistory() {
   const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams({ ent: entityFilter });
       if (fromDate) params.set('from', fromDate);
       if (toDate) params.set('to', toDate);
-      const res = await fetch(`/api/inbound/history?${params.toString()}`);
+      const res = await fetch(`/api/inbound/history?${params.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal memuat riwayat inbound');
       const json = await res.json();
       setTransactions(json.transactions || []);
       setTotalQty(json.totals?.totalQty ?? 0);
+      if (silent) setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat riwayat inbound');
+      if (!silent) setError(e instanceof Error ? e.message : 'Gagal memuat riwayat inbound');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [entityFilter, fromDate, toDate]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useRealtimeSync(() => fetchData(true), { intervalMs: 3000 });
 
   const displayed = search
     ? transactions.filter(
@@ -91,7 +97,7 @@ export default function InboundHistory() {
         <Button
           size="sm"
           variant="outline"
-          onClick={fetchData}
+          onClick={() => fetchData()}
           disabled={loading}
           className="gap-2"
         >
