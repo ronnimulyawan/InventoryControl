@@ -71,11 +71,15 @@ function LoginForm() {
       }`}
     >
       <CardHeader className="space-y-1.5 pb-4 text-center">
-        <div className="mb-2 flex justify-center">
+        <div className="relative mb-2 flex justify-center">
+          <span
+            aria-hidden="true"
+            className="login-logo-glow pointer-events-none absolute h-16 w-16 rounded-2xl bg-purple-500/60 blur-xl"
+          />
           <img
             src="/logo-ayodong.png"
             alt="AYODONG"
-            className="h-14 w-14 rounded-2xl shadow-[0_8px_24px_-8px_rgba(168,85,247,0.7)]"
+            className="relative h-14 w-14 rounded-2xl shadow-[0_8px_24px_-8px_rgba(168,85,247,0.8)] ring-1 ring-purple-300/25 drop-shadow-[0_0_16px_rgba(168,85,247,0.85)]"
           />
         </div>
         <CardTitle className="text-2xl font-bold tracking-tight text-white">AYODONG</CardTitle>
@@ -146,10 +150,9 @@ function LoginForm() {
           </Button>
         </form>
 
-        <div className="mt-4 text-center text-[11px] leading-relaxed text-purple-200/40">
-          Akses terbatas. Hubungi Super Admin (
-          <span className="font-mono">roni@vittoria.id</span> /{' '}
-          <span className="font-mono">r.mulyawan09@gmail.com</span>) jika memerlukan izin akses.
+        <div className="login-tagline-enter mt-4 text-center text-[11px] leading-relaxed text-purple-200/45">
+          Akses terbatas, info pemilik APK di{' '}
+          <span className="font-mono text-purple-200/70">ronnimulyawan.rm@gmail.com</span>
         </div>
       </CardContent>
     </Card>
