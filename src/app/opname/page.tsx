@@ -912,13 +912,7 @@ function StockOpnamePageContent() {
               <Calculator className="h-5 w-5 text-primary" /> Kalkulator Stok Fisik
             </DialogTitle>
             <DialogDescription>
-              {calcTarget && (
-                <>
-                  Rak <b className="font-mono">{calcTarget.rackId}</b> · {calcTarget.skuName}
-                  <br />
-                  SOH saat ini {calcTarget.qtyFisikSOH.toLocaleString('id-ID')}
-                </>
-              )}
+              Hitung lalu masukkan hasilnya ke kolom Stok Fisik (SOH).
             </DialogDescription>
           </DialogHeader>
 
