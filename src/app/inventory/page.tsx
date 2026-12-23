@@ -32,6 +32,7 @@ import {
   Check,
   Globe,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
@@ -311,6 +312,14 @@ function InventoryContent() {
   const [expiryError, setExpiryError] = useState<string | null>(null);
   const [expirySuccess, setExpirySuccess] = useState<string | null>(null);
 
+  // Menu edit kuantitas (muncul saat kolom Nama Barang diklik, khusus Super Admin)
+  const [itemMenuLot, setItemMenuLot] = useState<StockLot | null>(null);
+  const [editQtyLot, setEditQtyLot] = useState<StockLot | null>(null);
+  const [editQtyValue, setEditQtyValue] = useState('');
+  const [editQtyLoading, setEditQtyLoading] = useState(false);
+  const [editQtyError, setEditQtyError] = useState<string | null>(null);
+  const [qtySuccess, setQtySuccess] = useState<string | null>(null);
+
   const openDetail = (lot: StockLot) => {
     setDetailLot(lot);
     setNewExpiry(lot.expiredDate && lot.expiredDate !== '-' ? lot.expiredDate : '');
@@ -384,6 +393,56 @@ function InventoryContent() {
     }
   };
 
+  const openEditQty = (lot: StockLot) => {
+    setItemMenuLot(null);
+    setEditQtyLot(lot);
+    setEditQtyValue(String(lot.qty));
+    setEditQtyError(null);
+    setQtySuccess(null);
+  };
+
+  const handleUpdateQty = async () => {
+    if (!editQtyLot) return;
+    const raw = editQtyValue.trim();
+    const newQty = Number(raw);
+    if (raw === '' || !Number.isFinite(newQty) || newQty < 0) {
+      setEditQtyError('Kuantitas baru harus berupa angka ≥ 0');
+      return;
+    }
+    if (newQty === editQtyLot.qty) {
+      setEditQtyError('Kuantitas baru sama dengan kuantitas saat ini.');
+      return;
+    }
+    setEditQtyLoading(true);
+    setEditQtyError(null);
+    try {
+      const res = await fetch('/api/inventory/update-qty', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          skuName: editQtyLot.skuName,
+          rackId: editQtyLot.rackId,
+          expiredDate: editQtyLot.expiredDate,
+          entitas: editQtyLot.entitas,
+          newQty,
+          asOf: asOfDate,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal mengubah kuantitas stok');
+      setQtySuccess(
+        `Kuantitas ${data.skuName || editQtyLot.skuName} di rak ${data.rackId || editQtyLot.rackId} diubah dari ${Number(data.qtyBefore ?? editQtyLot.qty).toLocaleString('id-ID')} menjadi ${Number(data.qtyAfter ?? newQty).toLocaleString('id-ID')}.`
+      );
+      setEditQtyLot(null);
+      setEditQtyError(null);
+      fetchData();
+    } catch (e) {
+      setEditQtyError(e instanceof Error ? e.message : 'Gagal mengubah kuantitas stok');
+    } finally {
+      setEditQtyLoading(false);
+    }
+  };
+
   const handleImport = async () => {
     if (!importFile) return;
     setImportLoading(true);
@@ -453,6 +512,12 @@ function InventoryContent() {
           </Button>
         </div>
       </div>
+
+      {qtySuccess && (
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 text-sm">
+          <Check className="h-4 w-4 flex-shrink-0" /> {qtySuccess}
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
@@ -578,9 +643,23 @@ function InventoryContent() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-[15px] font-semibold leading-snug break-words">
-                          {lot.skuName}
-                        </p>
+                        {isSuperAdmin ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setItemMenuLot(lot);
+                            }}
+                            className="text-left text-[15px] font-semibold leading-snug break-words hover:text-primary hover:underline"
+                            title="Klik untuk membuka menu edit kuantitas"
+                          >
+                            {lot.skuName}
+                          </button>
+                        ) : (
+                          <p className="text-[15px] font-semibold leading-snug break-words">
+                            {lot.skuName}
+                          </p>
+                        )}
                         <span className="shrink-0 rounded-lg border border-primary/30 bg-primary/15 px-2 py-0.5 text-sm font-bold text-primary">
                           {lot.qty.toLocaleString('id-ID')}
                         </span>
@@ -684,7 +763,23 @@ function InventoryContent() {
                         {idx + 1}
                       </TableCell>
                       <TableCell className="font-mono text-xs">{lot.skuId || '-'}</TableCell>
-                      <TableCell className="text-sm font-medium">{lot.skuName}</TableCell>
+                      <TableCell className="text-sm font-medium">
+                        {isSuperAdmin ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setItemMenuLot(lot);
+                            }}
+                            className="text-left font-medium hover:text-primary hover:underline"
+                            title="Klik untuk membuka menu edit kuantitas"
+                          >
+                            {lot.skuName}
+                          </button>
+                        ) : (
+                          lot.skuName
+                        )}
+                      </TableCell>
                       <TableCell className="font-mono text-sm">{lot.rackId}</TableCell>
                       <TableCell className="text-right text-sm font-semibold">
                         {lot.qty.toLocaleString('id-ID')}
@@ -731,6 +826,150 @@ function InventoryContent() {
           )}
         </CardContent>
       </Card>
+
+      {/* Menu aksi saat nama barang diklik (Super Admin) */}
+      <Dialog
+        open={itemMenuLot !== null}
+        onOpenChange={(open) => {
+          if (!open) setItemMenuLot(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>{itemMenuLot?.skuName}</DialogTitle>
+            <DialogDescription>
+              {itemMenuLot && (
+                <>
+                  SKU {itemMenuLot.skuId || '-'} · Rak {itemMenuLot.rackId} · Qty{' '}
+                  {itemMenuLot.qty.toLocaleString('id-ID')} · Exp{' '}
+                  {formatDateLong(itemMenuLot.expiredDate)}
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start gap-2"
+              onClick={() => {
+                if (itemMenuLot) openEditQty(itemMenuLot);
+              }}
+            >
+              <Pencil className="h-4 w-4" /> Edit Kuantitas
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="justify-start gap-2"
+              onClick={() => {
+                const lot = itemMenuLot;
+                setItemMenuLot(null);
+                if (lot) openDetail(lot);
+              }}
+            >
+              <Info className="h-4 w-4" /> Lihat Detail Lot
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setItemMenuLot(null)}>
+              Tutup
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Kuantitas Dialog */}
+      <Dialog
+        open={editQtyLot !== null}
+        onOpenChange={(open) => {
+          if (!open && !editQtyLoading) {
+            setEditQtyLot(null);
+            setEditQtyError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-5 w-5 text-primary" /> Edit Kuantitas
+            </DialogTitle>
+            <DialogDescription>
+              Ubah kuantitas lot stok. Selisih perubahan otomatis dicatat sebagai
+              penyesuaian ledger (EDIT_QTY).
+            </DialogDescription>
+          </DialogHeader>
+          {editQtyLot && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm space-y-1">
+                <p>
+                  <span className="text-muted-foreground">Nama Barang:</span>{' '}
+                  <span className="font-semibold">{editQtyLot.skuName}</span>
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Rak:</span>{' '}
+                  <span className="font-mono font-semibold">{editQtyLot.rackId}</span>{' '}
+                  <span className="text-muted-foreground"> · Exp:</span>{' '}
+                  {formatDateLong(editQtyLot.expiredDate)}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Kuantitas saat ini:</span>{' '}
+                  <span className="font-semibold">
+                    {editQtyLot.qty.toLocaleString('id-ID')}
+                  </span>
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="inventory-edit-qty">Kuantitas Baru</Label>
+                <Input
+                  id="inventory-edit-qty"
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={editQtyValue}
+                  onChange={(e) => setEditQtyValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !editQtyLoading) handleUpdateQty();
+                  }}
+                  disabled={editQtyLoading}
+                  autoFocus
+                />
+                <p className="text-xs text-muted-foreground">
+                  Isi 0 untuk mengosongkan lot ini, atau angka positif untuk menyesuaikan.
+                </p>
+              </div>
+              {editQtyError && (
+                <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-sm">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" /> {editQtyError}
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditQtyLot(null)}
+              disabled={editQtyLoading}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              onClick={handleUpdateQty}
+              disabled={editQtyLoading || editQtyValue.trim() === ''}
+              className="gap-1.5"
+            >
+              {editQtyLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              {editQtyLoading ? 'Menyimpan...' : 'Simpan Kuantitas'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Import Excel Dialog */}
       <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
