@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { updateStockOpnameSOH, syncStockOpnameWithSystem, getStockOpname, getStockOpnameHistory, getWarehouse, EntityFilter, seedUnitCost, getCatalog, getInventoryLots } from '@/lib/google-sheets';
+import { updateStockOpnameSOH, syncStockOpnameWithSystem, getStockOpname, getStockOpnameHistory, getWarehouse, EntityFilter, seedUnitCost, getCatalog, getStockAsOf } from '@/lib/google-sheets';
 import { jakartaDateKey, normalizeOpnameDate } from '@/lib/opname-daily';
 import { auth } from '@/lib/auth';
 
@@ -14,8 +14,12 @@ export async function GET(request: Request) {
 
     switch (action) {
       case 'list': {
-        const [inventoryLots, warehouse, catalog, opnameRows] = await Promise.all([
-          getInventoryLots(),
+        const today = jakartaDateKey();
+        // Sumber data HARUS sama dengan menu Inventory (getStockAsOf per hari
+        // ini WIB + entitas yang sama) agar nama barang & nomor rak selalu
+        // identik antara Inventory dan Stock Opname (termasuk di aplikasi).
+        const [stockLots, warehouse, catalog, opnameRows] = await Promise.all([
+          getStockAsOf(today, entity),
           getWarehouse(),
           getCatalog(),
           getStockOpname(),
@@ -30,48 +34,41 @@ export async function GET(request: Request) {
           const k = c.namaBarang.toLowerCase();
           if (!costByName.has(k)) costByName.set(k, c.unitCost);
         }
-        // Map catalog activeFlag by lowercase SKU name (missing = active)
-        const activeMap = new Map(
-          catalog.map(c => [c.namaBarang.toLowerCase(), c.activeFlag ?? true])
-        );
         // Stored opname rows (real tanggal/petugas/catatan) by rack+SKU
         const opnameMap = new Map(
           opnameRows.map(o => [`${o.rackId}|${o.skuName.toLowerCase()}`, o])
         );
 
-        // Filter inventory lots by entity
-        const entityWarehouse = entity && entity !== 'ALL'
-          ? warehouse.filter(w => w.entitas === entity)
-          : warehouse;
-        const entityRackIds = new Set(entityWarehouse.map(w => w.rackId));
+        // Urutan zona sama dengan menu Inventory.
+        const ZONE_ORDER: Record<string, number> = {
+          RACKING: 1,
+          FLOOR: 2,
+          CONTAINER: 3,
+          FREEZER: 4,
+        };
+        const rackZone = new Map(
+          warehouse.map((w) => [w.rackId, String(w.jenisLokasi || '').trim().toUpperCase()])
+        );
 
         // Agregasi per rak+SKU+entitas: opname dihitung fisik per rak+SKU
         // (satu SOH per rak+SKU), jadi lot-lot kedaluwarsa dalam rak yang sama
-        // digabung menjadi satu baris dengan qty total — bukan satu baris per
-        // lot kedaluwarsa yang tampak sebagai stok kosong/rak ganda.
+        // digabung menjadi satu baris dengan qty total.
         interface OpnameAgg {
           rackId: string;
           skuName: string;
           entitas: string;
           qtySistem: number;
-          soh: number;
         }
         const groups = new Map<string, OpnameAgg>();
-        for (const l of inventoryLots) {
-          if (!entityRackIds.has(l.nomorRak)) continue;
-          if (l.namaBarang === '-') continue;
-          // Exclude inactive SKUs from the opname work list.
-          if (!(activeMap.get(l.namaBarang.toLowerCase()) ?? true)) continue;
-          const key = `${l.nomorRak}|${l.namaBarang.toLowerCase()}|${l.entitas}`;
+        for (const l of stockLots) {
+          const key = `${l.rackId}|${l.skuName.toLowerCase()}|${l.entitas}`;
           const g = groups.get(key) ?? {
-            rackId: l.nomorRak,
-            skuName: l.namaBarang,
+            rackId: l.rackId,
+            skuName: l.skuName,
             entitas: l.entitas,
             qtySistem: 0,
-            soh: 0,
           };
-          g.qtySistem += l.qtySistem;
-          g.soh += l.soh;
+          g.qtySistem += l.qty;
           groups.set(key, g);
         }
 
@@ -81,21 +78,18 @@ export async function GET(request: Request) {
             // Reset harian: petugas/catatan/tanggal hanya dari hitungan hari
             // ini (Asia/Jakarta); sisanya dianggap belum dihitung hari ini.
             const storedToday =
-              stored && normalizeOpnameDate(stored.tanggalOpname) === jakartaDateKey()
+              stored && normalizeOpnameDate(stored.tanggalOpname) === today
                 ? stored
                 : undefined;
             return { g, storedToday };
           })
-          // Sembunyikan lot yang memang kosong di sistem (tidak ada yang
-          // perlu dihitung), kecuali yang sudah terlanjur dihitung hari ini
-          // (termasuk temuan surplus) agar hitungannya tetap terlihat.
           .filter(({ g, storedToday }) => g.qtySistem > 0 || storedToday)
           .map(({ g, storedToday }) => {
             const unitCost =
               costByNameEnt.get(`${g.skuName.toLowerCase()}|${g.entitas}`) ??
               costByName.get(g.skuName.toLowerCase()) ??
               0;
-            const qtyFisikSOH = storedToday ? storedToday.qtyFisikSOH : g.soh;
+            const qtyFisikSOH = storedToday ? storedToday.qtyFisikSOH : 0;
             const variance = qtyFisikSOH - g.qtySistem;
             const selisihRp = variance * unitCost;
 
@@ -132,13 +126,24 @@ export async function GET(request: Request) {
               unitCost,
             };
           })
-          .sort(
-            (a, b) =>
-              a.rackId.localeCompare(b.rackId, 'en', { numeric: true }) ||
-              a.skuName.localeCompare(b.skuName)
-          );
+          .sort((a, b) => {
+            const zoneA = ZONE_ORDER[rackZone.get(a.rackId) || ''] ?? 99;
+            const zoneB = ZONE_ORDER[rackZone.get(b.rackId) || ''] ?? 99;
+            if (zoneA !== zoneB) return zoneA - zoneB;
+            const byRack = a.rackId.localeCompare(b.rackId, 'id', {
+              numeric: true,
+              sensitivity: 'base',
+            });
+            if (byRack !== 0) return byRack;
+            return a.skuName.localeCompare(b.skuName, 'id', {
+              numeric: true,
+              sensitivity: 'base',
+            });
+          });
 
-        return NextResponse.json(filteredAndMapped);
+        return NextResponse.json(filteredAndMapped, {
+          headers: { 'Cache-Control': 'no-store, max-age=0' },
+        });
       }
 
       case 'sync': {

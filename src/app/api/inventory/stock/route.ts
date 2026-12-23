@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStockAsOf, EntityFilter } from '@/lib/db';
+import { jakartaDateKey } from '@/lib/opname-daily';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
       ? (entParam as EntityFilter)
       : 'ALL';
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = jakartaDateKey();
     const asOfRaw = searchParams.get('asOf') || '';
     const asOf = /^\d{4}-\d{2}-\d{2}$/.test(asOfRaw) ? asOfRaw : today;
 
