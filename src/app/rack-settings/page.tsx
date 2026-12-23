@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
+import { downloadFromEndpoint } from '@/lib/download';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -274,27 +275,10 @@ export default function RackSettingsPage() {
     setExporting(true);
     setExportError(null);
     try {
-      // Unduh lewat fetch + blob agar tidak diblokir pemblokir popup / WebView
-      // dan cookie sesi login tetap terkirim.
-      const res = await fetch(`/api/rack-settings/export?ent=${encodeURIComponent(entityFilter)}`);
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.error || 'Gagal mengunduh daftar rak');
-      }
-      const blob = await res.blob();
-      const disp = res.headers.get('Content-Disposition') || '';
-      const match = /filename="?([^";]+)"?/i.exec(disp);
-      const filename =
-        match?.[1] || `Rak_${entityFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      link.rel = 'noopener';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      await downloadFromEndpoint(
+        `/api/rack-settings/export?ent=${encodeURIComponent(entityFilter)}`,
+        `Rak_${entityFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
     } catch (e) {
       setExportError(e instanceof Error ? e.message : 'Gagal mengunduh daftar rak');
     } finally {

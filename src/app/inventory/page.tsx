@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useEntity } from '@/hooks/useEntity';
 import { useNativeApp } from '@/hooks/useNativeApp';
 import { useSession } from 'next-auth/react';
+import { downloadFromEndpoint } from '@/lib/download';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -82,6 +83,8 @@ function InventoryContent() {
   const canTransfer = isSuperAdmin || role === 'operator';
   const [asOfDate, setAsOfDate] = useState(todayStr());
   const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Import state
   const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -210,9 +213,21 @@ function InventoryContent() {
     fetchData();
   };
 
-  const handleExport = () => {
-    const params = new URLSearchParams({ ent: entityFilter, asOf: asOfDate });
-    window.open(`/api/inventory/export?${params.toString()}`, '_blank');
+  const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const params = new URLSearchParams({ ent: entityFilter, asOf: asOfDate });
+      await downloadFromEndpoint(
+        `/api/inventory/export?${params.toString()}`,
+        `Inventory_${entityFilter}_${asOfDate}.xlsx`
+      );
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Gagal mengekspor inventory');
+    } finally {
+      setExporting(false);
+    }
   };
 
   // Transfer stock state
@@ -485,12 +500,19 @@ function InventoryContent() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
+            type="button"
             variant="outline"
             data-file-action
             onClick={handleExport}
+            disabled={exporting}
             className="items-center justify-center gap-2"
           >
-            <Download className="h-4 w-4" /> Export Excel
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}{' '}
+            {exporting ? 'Mengekspor...' : 'Export Excel'}
           </Button>
           {isSuperAdmin && (
           <Button
@@ -516,6 +538,11 @@ function InventoryContent() {
       {qtySuccess && (
         <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 text-sm">
           <Check className="h-4 w-4 flex-shrink-0" /> {qtySuccess}
+        </div>
+      )}
+      {exportError && (
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-sm">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0" /> {exportError}
         </div>
       )}
 

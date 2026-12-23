@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
+import { saveBlob } from '@/lib/download';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
@@ -188,6 +189,7 @@ function InventoryCalculatorPageContent() {
   }, [data, search, sortKey, sortDir]);
 
   const handleExport = async () => {
+    try {
     const XLSX = await import('xlsx');
     const header = COLUMNS.map((c) => c.label);
     const rows = displayed.map((r) => [
@@ -224,15 +226,12 @@ function InventoryCalculatorPageContent() {
     const blob = new Blob([buf], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
     const date = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `Kalkulator-Persediaan-${date}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `Kalkulator-Persediaan-${date}.xlsx`);
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('Gagal mengekspor kalkulator persediaan');
+    }
   };
 
   if (status === 'loading' || (status === 'authenticated' && loading)) {

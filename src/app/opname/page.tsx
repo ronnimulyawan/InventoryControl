@@ -20,6 +20,7 @@ import { ENTITY_COLORS } from '@/lib/constants';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { useSession } from 'next-auth/react';
 import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/lib/download-xlsx';
 
 type ToleranceStatus = 'Akurat' | 'Toleransi' | 'Selisih';
 
@@ -266,6 +267,7 @@ function StockOpnamePageContent() {
 
   function handleExportHistory() {
     if (histRows.length === 0) return;
+    try {
     const exportData = histRows.map((r, i) => ({
       No: i + 1,
       Tanggal: r.tanggalOpname,
@@ -285,7 +287,10 @@ function StockOpnamePageContent() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Opname');
     const suffix = histFrom === histTo ? histFrom : `${histFrom}_sd_${histTo}`;
-    XLSX.writeFile(wb, `StockOpname-${suffix}.xlsx`);
+    downloadWorkbook(wb, `StockOpname-${suffix}.xlsx`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengunduh riwayat opname');
+    }
   }
 
   // Perbarui baris secara lokal setelah server sukses — tanpa reload daftar

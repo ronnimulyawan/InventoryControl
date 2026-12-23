@@ -25,6 +25,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/lib/download-xlsx';
 import type { PackingList } from '@/lib/order-outlet';
 
 const STATUS_PILL: Record<string, string> = {
@@ -115,6 +116,7 @@ export default function PackingListClient() {
   }
 
   function downloadExcel(p: PackingList) {
+    try {
     const aoa: any[][] = [
       ['PACKING LIST', p.packingNumber],
       ['Nomor DO', p.doNumber],
@@ -133,7 +135,10 @@ export default function PackingListClient() {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, p.packingNumber);
-    XLSX.writeFile(wb, `${p.packingNumber}.xlsx`);
+    downloadWorkbook(wb, `${p.packingNumber}.xlsx`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengunduh Excel packing list');
+    }
   }
 
   function handlePrint(p: PackingList) {

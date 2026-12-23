@@ -23,6 +23,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
+import { saveBlob } from '@/lib/download';
 import type { CatalogEntry, InventoryLot, LedgerEntry } from '@/lib/db';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 
@@ -499,19 +500,12 @@ export function ReportsPageContent() {
       const blob = new Blob([buf], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       const names = {
         valuation: 'Valuasi-Stok',
         slowMoving: 'Slow-Moving',
         velocity: 'Velocity',
       };
-      a.download = `Laporan-${names[tab]}-${date}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(blob, `Laporan-${names[tab]}-${date}.xlsx`);
     } catch (err) {
       console.error('Export failed:', err);
       alert('Gagal mengekspor file Excel');
@@ -533,14 +527,7 @@ export function ReportsPageContent() {
       const blob = new Blob([buf], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Laporan-Persediaan-${date}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(blob, `Laporan-Persediaan-${date}.xlsx`);
     } catch (err) {
       console.error('Export failed:', err);
       alert('Gagal mengekspor file Excel');

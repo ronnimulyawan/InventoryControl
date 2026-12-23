@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Loader2, AlertCircle, FileSpreadsheet, PackageSearch } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
+import { saveBlob } from '@/lib/download';
 import {
   computeAbcClassification,
   computeSlottingRecommendations,
@@ -136,14 +137,7 @@ export function SlottingPageContent() {
       const blob = new Blob([buf], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Slotting-Move-List-${date}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(blob, `Slotting-Move-List-${date}.xlsx`);
     } catch (err) {
       console.error('Export failed:', err);
       alert('Gagal mengekspor file Excel');

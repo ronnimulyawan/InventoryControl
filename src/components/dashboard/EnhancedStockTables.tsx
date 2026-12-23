@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { saveBlob } from '@/lib/download';
 import {
   ChevronDown,
   ChevronUp,
@@ -135,33 +136,29 @@ export function EnhancedStockTables({ skuData, detailData }: EnhancedStockTables
 
   // CSV Export functions
   const exportSkuCSV = () => {
+    try {
     const headers = ['Nama Barang,Kategori,Barcode,Qty Sistem,SOH,Jumlah Rak,Expired Terdekat,Status FEFO,Rak'];
     const rows = filteredSku.map((s) =>
       `"${s.namaBarang}","${s.category}","${s.barcode}",${s.totalQtySystem},${s.totalSoh},${s.rackCount},"${s.earliestExpiryDate}","${s.statusFefo}","${s.racks.join(', ')}"`
     );
     const blob = new Blob([[...headers, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `inventory_sku_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    saveBlob(blob, `inventory_sku_${new Date().toISOString().slice(0, 10)}.csv`);
+    } catch (e) {
+      console.error('CSV export failed:', e);
+    }
   };
 
   const exportDetailCSV = () => {
+    try {
     const headers = ['Rak,Nama Barang,Kategori,Qty Sistem,SOH,Variance,Akurasi,Status FEFO,Urutan FEFO,Stock Picking,Tgl Inbound,Tgl Expired,Hari Tersisa,Barcode'];
     const rows = filteredDetail.map((d) =>
       `"${d.nomorRak}","${d.namaBarang}","${d.category}",${d.qtySistem},${d.soh},${d.variance},${d.akurasi}%,"${d.statusFefo}",${d.urutanFefo},${d.stockPicking},"${d.tanggalInbound}","${d.tanggalExpired}",${d.daysToExpiry},"${d.barcode}"`
     );
     const blob = new Blob([[...headers, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `inventory_detail_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    saveBlob(blob, `inventory_detail_${new Date().toISOString().slice(0, 10)}.csv`);
+    } catch (e) {
+      console.error('CSV export failed:', e);
+    }
   };
 
   const getStatusBadge = (status: string) => {

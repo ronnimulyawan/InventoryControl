@@ -13,6 +13,7 @@ import { useEntity } from '@/hooks/useEntity';
 import * as XLSX from 'xlsx';
 import { CalculatorResult } from '@/lib/inventory-calculator';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
+import { downloadWorkbook } from '@/lib/download-xlsx';
 
 export interface ReplenishmentItem extends CalculatorResult {
   priority: 'URGENT' | 'HIGH' | 'NORMAL';
@@ -123,7 +124,7 @@ export function ReplenishmentPageContent() {
       const ws = XLSX.utils.json_to_sheet(exportData);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Replenishment Priority');
-      XLSX.writeFile(wb, fileName);
+      downloadWorkbook(wb, fileName);
     } catch (err) {
       console.error('Export failed:', err);
       alert('Gagal mengekspor file Excel');

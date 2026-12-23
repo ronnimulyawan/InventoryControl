@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { downloadFromEndpoint } from '@/lib/download';
+import { downloadWorkbook } from '@/lib/download-xlsx';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -216,16 +218,20 @@ export default function MasterDataPage() {
   }
 
   async function downloadOutletTemplate() {
-    const XLSX = await import('xlsx');
-    const aoa = [
-      ['Nama Outlet', 'Entitas', 'Alamat', 'PIC', 'Nomor HP'],
-      ['Ciputat Cirendeu', 'BBT', 'Jl. Contoh No. 1, Tangerang Selatan', '', '08xxxxxxxxxx'],
-      ['Cibadak', 'BBB', 'Jl. Contoh No. 2, Sukabumi', '', '08xxxxxxxxxx'],
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Outlet');
-    XLSX.writeFile(wb, 'Template-Outlet.xlsx');
+    try {
+      const XLSX = await import('xlsx');
+      const aoa = [
+        ['Nama Outlet', 'Entitas', 'Alamat', 'PIC', 'Nomor HP'],
+        ['Ciputat Cirendeu', 'BBT', 'Jl. Contoh No. 1, Tangerang Selatan', '', '08xxxxxxxxxx'],
+        ['Cibadak', 'BBB', 'Jl. Contoh No. 2, Sukabumi', '', '08xxxxxxxxxx'],
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Outlet');
+      downloadWorkbook(wb, 'Template-Outlet.xlsx');
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengunduh template outlet');
+    }
   }
 
   // ---------- Katalog state ----------
@@ -275,6 +281,8 @@ export default function MasterDataPage() {
   const [rackDrafts, setRackDrafts] = useState<Record<string, string>>({});
   const [entDrafts, setEntDrafts] = useState<Record<string, string>>({});
   const [rackSaving, setRackSaving] = useState<string | null>(null);
+  const [rackExporting, setRackExporting] = useState(false);
+  const [rackExportError, setRackExportError] = useState<string | null>(null);
 
   const [addRackOpen, setAddRackOpen] = useState(false);
   const [newRackId, setNewRackId] = useState('');
@@ -441,19 +449,39 @@ export default function MasterDataPage() {
   };
 
   const handleExportCatalog = async () => {
-    const XLSX = await import('xlsx');
-    const rows = [
-      ['SKU ID', 'Nama Barang', 'Entitas', 'Satuan', 'Kategori', 'Barcode', 'Harga Satuan (Rp)', 'Lead Time (hari)', 'Safety Stock (hari)', 'Status'],
-      ...filteredCatalog.map((c) => [
-        c.skuId, c.namaBarang, c.entitas, c.satuan, c.kategori, c.barcode,
-        Math.round(c.unitCost || 0), c.leadTimeDays, c.safetyStockDays, c.status,
-      ]),
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{ wch: 14 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 12 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Master SKU');
-    XLSX.writeFile(wb, `Master-SKU_${catEntFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    try {
+      const XLSX = await import('xlsx');
+      const rows = [
+        ['SKU ID', 'Nama Barang', 'Entitas', 'Satuan', 'Kategori', 'Barcode', 'Harga Satuan (Rp)', 'Lead Time (hari)', 'Safety Stock (hari)', 'Status'],
+        ...filteredCatalog.map((c) => [
+          c.skuId, c.namaBarang, c.entitas, c.satuan, c.kategori, c.barcode,
+          Math.round(c.unitCost || 0), c.leadTimeDays, c.safetyStockDays, c.status,
+        ]),
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 14 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 12 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Master SKU');
+      downloadWorkbook(wb, `Master-SKU_${catEntFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengekspor katalog');
+    }
+  };
+
+  const handleExportRacks = async () => {
+    if (rackExporting) return;
+    setRackExporting(true);
+    setRackExportError(null);
+    try {
+      await downloadFromEndpoint(
+        `/api/rack-settings/export?ent=${encodeURIComponent(rackEntFilter)}`,
+        `Rak_${rackEntFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
+    } catch (e) {
+      setRackExportError(e instanceof Error ? e.message : 'Gagal mengunduh daftar rak');
+    } finally {
+      setRackExporting(false);
+    }
   };
 
   const handleImportCatalog = async () => {
@@ -810,11 +838,19 @@ export default function MasterDataPage() {
                     <Plus className="h-4 w-4" /> Tambah Rak
                   </Button>
                   <Button
+                    type="button"
                     variant="outline"
-                    data-file-action onClick={() => window.open(`/api/rack-settings/export?ent=${rackEntFilter}`, '_blank')}
+                    data-file-action
+                    onClick={handleExportRacks}
+                    disabled={rackExporting}
                     className="gap-2"
                   >
-                    <Download className="h-4 w-4" /> Download Excel
+                    {rackExporting ? (
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}{' '}
+                    {rackExporting ? 'Mengunduh...' : 'Download Excel'}
                   </Button>
                   <Button variant="outline" onClick={fetchRacks} className="gap-2">
                     <RefreshCw className={`h-4 w-4 ${rackLoading ? 'animate-spin' : ''}`} /> Segarkan
@@ -824,6 +860,11 @@ export default function MasterDataPage() {
               <p className="text-xs text-muted-foreground mt-3">
                 Menampilkan {racks.length} rak. Import rak massal tersedia di halaman Pengaturan Rak.
               </p>
+              {rackExportError && (
+                <div className="mt-2 flex items-center gap-2 p-3 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive text-sm">
+                  <Download className="h-4 w-4 flex-shrink-0" /> {rackExportError}
+                </div>
+              )}
             </CardContent>
           </Card>
 

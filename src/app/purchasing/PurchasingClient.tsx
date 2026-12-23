@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { Vendor, GudangDest, PurchaseOrder, PurchasingReport } from '@/lib/purchasing';
+import { downloadWorkbook } from '@/lib/download-xlsx';
 
 type Tab = 'buat' | 'list' | 'riwayat' | 'actual' | 'report' | 'vendor' | 'gudang';
 
@@ -298,6 +299,7 @@ export default function PurchasingClient() {
 
   // ---- Excel & Print -------------------------------------------------------
   function downloadPoExcel(po: PurchaseOrder) {
+    try {
     const aoa: any[][] = [
       ['PURCHASE ORDER', po.poNumber],
       ['Tanggal', po.tanggalPo],
@@ -328,7 +330,10 @@ export default function PurchasingClient() {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, po.poNumber);
-    XLSX.writeFile(wb, `${po.poNumber}.xlsx`);
+    downloadWorkbook(wb, `${po.poNumber}.xlsx`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengunduh Excel PO');
+    }
   }
 
   function handlePrintPo(po: PurchaseOrder) {
@@ -355,6 +360,7 @@ export default function PurchasingClient() {
   }
 
   function downloadHistoryExcel() {
+    try {
     const data = histRows.map((po, i) => ({
       No: i + 1,
       'Nomor PO': po.poNumber,
@@ -371,7 +377,10 @@ export default function PurchasingClient() {
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Riwayat PO');
-    XLSX.writeFile(wb, `RiwayatPO-${histFrom}_sd_${histTo}.xlsx`);
+    downloadWorkbook(wb, `RiwayatPO-${histFrom}_sd_${histTo}.xlsx`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengunduh riwayat PO');
+    }
   }
 
   // ---- Actual Order --------------------------------------------------------
@@ -407,6 +416,7 @@ export default function PurchasingClient() {
 
   function downloadReportExcel() {
     if (!report) return;
+    try {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(
       wb,
@@ -434,7 +444,10 @@ export default function PurchasingClient() {
       ),
       'Per Gudang'
     );
-    XLSX.writeFile(wb, `ReportPurchasing-${repFrom}_sd_${repTo}.xlsx`);
+    downloadWorkbook(wb, `ReportPurchasing-${repFrom}_sd_${repTo}.xlsx`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Gagal mengunduh report purchasing');
+    }
   }
 
   // ---- Vendor CRUD ---------------------------------------------------------

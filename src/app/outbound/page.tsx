@@ -42,6 +42,7 @@ import { useSearchParams } from 'next/navigation';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 import { useSession } from 'next-auth/react';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
+import { downloadFromEndpoint } from '@/lib/download';
 import { Suspense } from 'react';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `/pdf.worker.min.mjs`;
@@ -125,6 +126,7 @@ function OutboundPageContent() {
 
   // Confirmed picking list state
   const [confirmed, setConfirmed] = useState<ConfirmedResult | null>(null);
+  const [exportLoading, setExportLoading] = useState(false);
 
   // DO dari Request Order (?do=...) + checklist picker
   const searchParams = useSearchParams();
@@ -688,9 +690,21 @@ function OutboundPageContent() {
   }
 
   // Download Excel export of the confirmed picking list
-  function handleExportExcel() {
-    if (!confirmed) return;
-    window.open(`/api/outbound/export/${encodeURIComponent(confirmed.pickingListNo)}`, '_blank');
+  async function handleExportExcel() {
+    if (!confirmed || exportLoading) return;
+    setExportLoading(true);
+    try {
+      await downloadFromEndpoint(
+        `/api/outbound/export/${encodeURIComponent(confirmed.pickingListNo)}`,
+        `PickingList-${confirmed.pickingListNo}.xlsx`
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Gagal mengekspor picking list';
+      setError(msg);
+      addToast('error', msg);
+    } finally {
+      setExportLoading(false);
+    }
   }
 
   // Start a new outbound after confirming
@@ -1285,8 +1299,19 @@ function OutboundPageContent() {
                 {confirmed.cluster ? `Picking List — ${confirmed.cluster}` : 'Picking List Berhasil Dibuat'}
               </span>
               <div className="flex gap-2">
-                <Button data-file-action onClick={handleExportExcel} className="bg-emerald-600 hover:bg-emerald-700">
-                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
+                <Button
+                  type="button"
+                  data-file-action
+                  onClick={handleExportExcel}
+                  disabled={exportLoading}
+                  className="bg-emerald-600 hover:bg-emerald-700"
+                >
+                  {exportLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="mr-2 h-4 w-4" />
+                  )}
+                  {exportLoading ? 'Mengekspor...' : 'Export Excel'}
                 </Button>
                 <Button variant="outline" onClick={() => window.print()}>
                   <Printer className="mr-2 h-4 w-4" /> Print

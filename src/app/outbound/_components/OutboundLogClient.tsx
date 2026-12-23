@@ -28,6 +28,7 @@ import {
   CalendarDays,
   Globe,
 } from 'lucide-react';
+import { downloadFromEndpoint } from '@/lib/download';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 
@@ -75,6 +76,7 @@ export default function OutboundLogClient() {
   const [date, setDate] = useState(todayLocal());
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [selectedTx, setSelectedTx] = useState<OutboundTransaction | null>(null);
+  const [exportingNo, setExportingNo] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -104,8 +106,20 @@ export default function OutboundLogClient() {
     setExpanded((prev) => ({ ...prev, [no]: !prev[no] }));
   };
 
-  const handleExport = (pickingListNo: string) => {
-    window.open(`/api/outbound/export/${encodeURIComponent(pickingListNo)}`, '_blank');
+  const handleExport = async (pickingListNo: string) => {
+    if (exportingNo) return;
+    setExportingNo(pickingListNo);
+    setError(null);
+    try {
+      await downloadFromEndpoint(
+        `/api/outbound/export/${encodeURIComponent(pickingListNo)}`,
+        `Outbound-${pickingListNo}.xlsx`
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal mengekspor data outbound');
+    } finally {
+      setExportingNo(null);
+    }
   };
 
   const totals = data?.totals ?? { transactionCount: 0, totalQty: 0, totalItems: 0 };
@@ -302,8 +316,17 @@ export default function OutboundLogClient() {
                               <Button size="sm" variant="outline" onClick={() => setSelectedTx(tx)}>
                                 Detail
                               </Button>
-                              <Button size="sm" variant="outline" onClick={() => handleExport(tx.pickingListNo)}>
-                                <Download className="h-3 w-3" />
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleExport(tx.pickingListNo)}
+                                disabled={exportingNo === tx.pickingListNo}
+                              >
+                                {exportingNo === tx.pickingListNo ? (
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Download className="h-3 w-3" />
+                                )}
                               </Button>
                             </div>
                           </TableCell>
@@ -380,8 +403,16 @@ export default function OutboundLogClient() {
                 </TableBody>
               </Table>
               <DialogFooter>
-                <Button onClick={() => handleExport(selectedTx.pickingListNo)}>
-                  <Download className="mr-2 h-4 w-4" /> Export Excel
+                <Button
+                  onClick={() => handleExport(selectedTx.pickingListNo)}
+                  disabled={exportingNo === selectedTx.pickingListNo}
+                >
+                  {exportingNo === selectedTx.pickingListNo ? (
+                    <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-2 h-4 w-4" />
+                  )}{' '}
+                  Export Excel
                 </Button>
                 <Button variant="outline" onClick={() => setSelectedTx(null)}>
                   Tutup

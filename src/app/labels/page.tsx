@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight, Download, Loader2, Printer, QrCode, Globe } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
+import { saveBlob } from '@/lib/download';
 
 interface RackLabel {
   rackId: string;
@@ -399,16 +400,7 @@ function LabelsPageContent() {
       const fileEntity = entityLabel.replace(/\s+/g, '-');
       const fileName = `Label-Rak-${fileEntity}-${todayJakarta()}.pdf`;
       const blob = pdf.output('blob');
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 5000);
+      saveBlob(blob, fileName);
     } catch (e) {
       console.error('Gagal membuat PDF label:', e);
       alert('Gagal membuat file PDF label.');

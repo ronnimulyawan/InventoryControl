@@ -41,6 +41,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useEntity } from '@/hooks/useEntity';
+import { saveBlob } from '@/lib/download';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { formatCurrencyInput, normalizeUnitCost, parseCurrencyInput } from '@/lib/currency-input';
 
@@ -426,6 +427,7 @@ export function MasterSkuPageContent() {
   };
 
   const handleExport = async () => {
+    try {
     const XLSX = await import('xlsx');
     const header = [...SKU_EXPORT_HEADERS];
     const aoa: (string | number)[][] = [
@@ -453,31 +455,22 @@ export function MasterSkuPageContent() {
     const blob = new Blob([buf], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Master-SKU-${entity}-${new Date().toISOString().slice(0, 10)}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `Master-SKU-${entity}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('Gagal mengekspor Master SKU');
+    }
   };
 
   const downloadBlob = (buf: ArrayBuffer, filename: string) => {
     const blob = new Blob([buf], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(blob, filename);
   };
 
   const handleDownloadTemplate = async () => {
+    try {
     const XLSX = await import('xlsx');
     const header = [...SKU_EXPORT_HEADERS];
     const sample: (string | number)[][] = [
@@ -491,6 +484,10 @@ export function MasterSkuPageContent() {
     XLSX.utils.book_append_sheet(wb, ws, 'Template');
     const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
     downloadBlob(buf, `Template-Import-Master-SKU-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      console.error('Template download failed:', err);
+      alert('Gagal mengunduh template Master SKU');
+    }
   };
 
   const resetImport = () => {
