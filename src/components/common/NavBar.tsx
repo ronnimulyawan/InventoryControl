@@ -151,7 +151,7 @@ const navSections: NavSection[] = [
     icon: Package2,
     collapsedLabel: 'Ops',
     items: [
-      { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'picker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'picker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'picker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
@@ -349,62 +349,48 @@ export function NavBar() {
     { href: '/opname', icon: ClipboardCheck, label: 'Opname', active: pathname.startsWith('/opname') },
   ];
 
-  // Menu bawah aplikasi per role: Purchasing & Outlet ringkas, Picker fokus picking.
-  const nativeItemsForRole =
-    role === 'purchasing'
-      ? [
-          {
-            href: '/purchasing',
-            icon: ShoppingCart,
-            label: 'Purchasing',
-            active: pathname.startsWith('/purchasing'),
-          },
-        ]
-      : role === 'outlet'
-        ? [
-            {
-              href: '/order-outlet',
-              icon: PackagePlus,
-              label: 'Order',
-              active: pathname.startsWith('/order-outlet'),
-            },
-          ]
-        : role === 'picker'
-          ? [
-              { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
-              { href: '/outbound/picking', icon: Package, label: 'Picking', active: pathname === '/outbound/picking' || pathname === '/outbound' },
-              { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', active: pathname.startsWith('/opname') },
-            ]
-          : role === 'operator' || role === 'packing-checker'
-            ? [
-                { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', active: pathname.startsWith('/inbound/staging') },
-                { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
-                { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', active: pathname.startsWith('/opname') },
-              ]
-            : role === 'leader-inbound' || role === 'inbound'
-              ? [
-                  { href: '/inbound', icon: PlusCircle, label: 'Inbound', active: pathname === '/inbound' || (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/staging')) },
-                  { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', active: pathname.startsWith('/inbound/staging') },
-                  { href: '/inventory', icon: Box, label: 'Inventory', active: pathname.startsWith('/inventory') },
-                ]
-              : nativeBottomItems;
+  // Menu bawah standar aplikasi Android untuk SEMUA role selain Super Admin:
+  // Inbound, Staging, Inventory, Picking, Stock Opname, Lainnya/Menu.
+  const commonAppBottomItems = [
+    {
+      href: '/inbound',
+      icon: PlusCircle,
+      label: 'Inbound',
+      active: pathname === '/inbound' || (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/staging')),
+    },
+    {
+      href: '/inbound/staging',
+      icon: PackageOpen,
+      label: 'Staging',
+      active: pathname.startsWith('/inbound/staging'),
+    },
+    {
+      href: '/inventory',
+      icon: Box,
+      label: 'Inventory',
+      active: pathname.startsWith('/inventory'),
+    },
+    {
+      href: '/outbound/picking',
+      icon: Package,
+      label: 'Picking',
+      active: pathname.startsWith('/outbound/picking'),
+    },
+    {
+      href: '/opname',
+      icon: ClipboardCheck,
+      label: 'Stock Opname',
+      active: pathname.startsWith('/opname'),
+    },
+  ];
 
-  // Menu bawah yang dipakai di mobile web maupun aplikasi Android.
-  // Role tertentu mendapat susunan menu khusus (sama di web & APK).
-  const roleSpecificBottomNav = [
-    'purchasing',
-    'outlet',
-    'picker',
-    'operator',
-    'packing-checker',
-    'leader-inbound',
-    'inbound',
-  ].includes(role || '');
-  const mobileBottomItems = roleSpecificBottomNav
-    ? nativeItemsForRole
-    : isNativeApp
-      ? nativeBottomItems
-      : bottomNavItems;
+  // Super Admin memakai menu bawah lama; role lain memakai menu standar aplikasi.
+  const mobileBottomItems =
+    role === 'super-admin'
+      ? isNativeApp
+        ? nativeBottomItems
+        : bottomNavItems
+      : commonAppBottomItems;
 
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
@@ -1004,7 +990,7 @@ export function NavBar() {
             </div>
             <div className="space-y-1 max-h-[55vh] overflow-y-auto">
               {(() => {
-                const shown = new Set(nativeItemsForRole.map((i) => i.href));
+                const shown = new Set(mobileBottomItems.map((i) => i.href));
                 const seen = new Set<string>();
                 const items = filteredSections
                   .flatMap((s) => s.items)

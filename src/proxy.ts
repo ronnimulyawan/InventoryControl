@@ -121,9 +121,12 @@ export async function proxy(request: NextRequest) {
       pathname.startsWith('/packing-list') ||
       pathname.startsWith('/inventory') ||
       pathname.startsWith('/opname') ||
+      pathname.startsWith('/inbound') ||
       pathname.startsWith('/api/outbound') ||
       pathname.startsWith('/api/packing') ||
       pathname.startsWith('/api/inventory') ||
+      pathname.startsWith('/api/inbound') ||
+      pathname.startsWith('/api/rack-settings') ||
       pathname.startsWith('/api/stock-opname') ||
       pathname.startsWith('/api/profile') ||
       pathname.startsWith('/api/auth');
@@ -209,7 +212,8 @@ export async function proxy(request: NextRequest) {
   // Protect Inbound page: hanya role yang berwenang mencatat inbound.
   // Scan & Staging Inbound tidak dibatasi di sini.
   if (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/scan') && !pathname.startsWith('/inbound/staging')) {
-    if (!WAREHOUSE_ADMIN_ROLE_LIST.includes(role)) {
+    const inboundAllowed = [...WAREHOUSE_ADMIN_ROLE_LIST, ...STOCKKEEPER_ROLE_LIST, 'picker'];
+    if (!inboundAllowed.includes(role)) {
       return NextResponse.redirect(new URL('/', request.url));
     }
   }

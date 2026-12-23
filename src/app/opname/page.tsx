@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useEntity } from '@/hooks/useEntity';
+import { useNativeApp } from '@/hooks/useNativeApp';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
 import { useSession } from 'next-auth/react';
@@ -179,12 +180,17 @@ const STATUS_BADGE: Record<ToleranceStatus, string> = {
 function StockOpnamePageContent() {
   const { entity, badge } = useEntity();
   const { data: session } = useSession();
+  const isNativeApp = useNativeApp();
   const petugasName =
     (session?.user as any)?.name || session?.user?.email || 'Unknown';
   // Akun SK / Stockkeeper (role operator): hanya input Stok Fisik.
   const role = (session?.user as any)?.role as string | undefined;
-  // Stockkeeper dan Packing & Checker memakai tampilan input SOH yang sama.
-  const isSK = role === 'operator' || role === 'packing-checker';
+  // Tampilan ringkas input SOH: Stockkeeper, Packing & Checker, dan semua
+  // pengguna aplikasi Android selain Super Admin (hanya Rak, Nama Barang, SOH).
+  const isSK =
+    role === 'operator' ||
+    role === 'packing-checker' ||
+    (isNativeApp && role !== 'super-admin');
 
   const [data, setData] = useState<OpnameRow[]>([]);
   const [loading, setLoading] = useState(true);
