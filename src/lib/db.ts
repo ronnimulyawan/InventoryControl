@@ -1487,6 +1487,16 @@ export async function getStockAsOf(
     getCatalog(),
   ]);
   const rackEntitas = new Map(warehouse.map((w) => [w.rackId, w.entitas]));
+  const rackZone = new Map(
+    warehouse.map((w) => [w.rackId, String(w.jenisLokasi || '').trim().toUpperCase()])
+  );
+  // Urutan zona yang diminta: Racking → Floor → Container → Freezer.
+  const ZONE_ORDER: Record<string, number> = {
+    RACKING: 1,
+    FLOOR: 2,
+    CONTAINER: 3,
+    FREEZER: 4,
+  };
   const skuIdMap = new Map(
     catalog.map((c) => [`${c.namaBarang.trim().toLowerCase()}|${c.entitas}`, c.skuId])
   );
@@ -1548,13 +1558,30 @@ export async function getStockAsOf(
       daysToExpiry: daysTo(l.expiredDate),
     }))
     .sort((a, b) => {
-      const bySku = a.skuName.localeCompare(b.skuName);
+      // 1) Zona: Racking, Floor, Container, Freezer (zona lain di akhir).
+      const zoneA = ZONE_ORDER[rackZone.get(a.rackId) || ''] ?? 99;
+      const zoneB = ZONE_ORDER[rackZone.get(b.rackId) || ''] ?? 99;
+      if (zoneA !== zoneB) return zoneA - zoneB;
+
+      // 2) Nomor rak A–Z (natural, mis. A0102 sebelum A01010).
+      const byRack = a.rackId.localeCompare(b.rackId, 'id', {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (byRack !== 0) return byRack;
+
+      // 3) Nama barang A–Z.
+      const bySku = a.skuName.localeCompare(b.skuName, 'id', {
+        numeric: true,
+        sensitivity: 'base',
+      });
       if (bySku !== 0) return bySku;
+
+      // 4) Tanggal kedaluwarsa terdekat lebih dulu; '-' di akhir.
+      if (a.expiredDate === '-' && b.expiredDate === '-') return 0;
       if (a.expiredDate === '-') return 1;
       if (b.expiredDate === '-') return -1;
-      const byExp = a.expiredDate.localeCompare(b.expiredDate);
-      if (byExp !== 0) return byExp;
-      return a.rackId.localeCompare(b.rackId);
+      return a.expiredDate.localeCompare(b.expiredDate);
     });
 }
 
