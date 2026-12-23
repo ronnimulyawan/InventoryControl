@@ -10,11 +10,11 @@ import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse'];
+const WRITE_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
 
 function assertCanWrite(role: string | undefined): string | null {
   if (!role || !WRITE_ROLES.includes(role)) {
-    return 'Akses ditolak: hanya Super Admin, Manager, dan Admin Warehouse yang dapat mencatat penerimaan inbound';
+    return 'Akses ditolak: role Anda tidak dapat mencatat penerimaan inbound';
   }
   return null;
 }

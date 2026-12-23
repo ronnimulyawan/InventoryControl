@@ -88,7 +88,7 @@ function InventoryContent() {
   const isNativeApp = useNativeApp();
   const role = (session?.user as any)?.role as string | undefined;
   const isSuperAdmin = role === 'super-admin';
-  const canTransfer = isSuperAdmin || role === 'operator';
+  const canTransfer = isSuperAdmin || role === 'operator' || role === 'packing-checker';
   const [asOfDate, setAsOfDate] = useState(todayStr());
   const [search, setSearch] = useState('');
   const [exporting, setExporting] = useState(false);

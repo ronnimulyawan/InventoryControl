@@ -141,24 +141,37 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/order-outlet') && role !== 'super-admin') {
     return NextResponse.redirect(new URL('/', request.url));
   }
+  // Role operasional gudang baru (akses Inbound, Staging, Opname, Outbound,
+  // Picking List Generator, Picking, Request Order, Inventory).
+  const WAREHOUSE_ADMIN_ROLE_LIST = [
+    'super-admin',
+    'manager',
+    'admin-warehouse',
+    'admin-logistic',
+    'leader-stockkeeper',
+    'leader-inbound',
+    'telesales-admin',
+  ];
+  const STOCKKEEPER_ROLE_LIST = ['operator', 'packing-checker'];
+
   // Request Order: admin gudang.
   if (
     (pathname.startsWith('/request-order') || pathname.startsWith('/outbound/request-order')) &&
-    !['super-admin', 'manager', 'admin-warehouse', 'operator'].includes(role)
+    ![...WAREHOUSE_ADMIN_ROLE_LIST, ...STOCKKEEPER_ROLE_LIST].includes(role)
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }
   // Packing List: picker & tim gudang.
   if (
     (pathname.startsWith('/packing-list') || pathname.startsWith('/outbound/packing')) &&
-    !['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'].includes(role)
+    !['super-admin', 'manager', 'admin-warehouse', 'picker', ...WAREHOUSE_ADMIN_ROLE_LIST, ...STOCKKEEPER_ROLE_LIST].includes(role)
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }
   // Log Outbound Activity: tim gudang.
   if (
     pathname.startsWith('/outbound/log') &&
-    !['super-admin', 'manager', 'operator', 'admin-warehouse'].includes(role)
+    ![...WAREHOUSE_ADMIN_ROLE_LIST, ...STOCKKEEPER_ROLE_LIST].includes(role)
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }
@@ -188,9 +201,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Protect Inbound page (Only Super Admin and Manager). Scan pages are public (handled above).
+  // Protect Inbound page: hanya role yang berwenang mencatat inbound.
+  // Scan & Staging Inbound tidak dibatasi di sini.
   if (pathname.startsWith('/inbound') && !pathname.startsWith('/inbound/scan') && !pathname.startsWith('/inbound/staging')) {
-    if (role !== 'super-admin' && role !== 'manager' && role !== 'admin-warehouse') {
+    if (!WAREHOUSE_ADMIN_ROLE_LIST.includes(role)) {
       return NextResponse.redirect(new URL('/', request.url));
     }
   }

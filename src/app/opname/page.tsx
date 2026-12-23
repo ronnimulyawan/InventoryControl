@@ -183,7 +183,8 @@ function StockOpnamePageContent() {
     (session?.user as any)?.name || session?.user?.email || 'Unknown';
   // Akun SK / Stockkeeper (role operator): hanya input Stok Fisik.
   const role = (session?.user as any)?.role as string | undefined;
-  const isSK = role === 'operator';
+  // Stockkeeper dan Packing & Checker memakai tampilan input SOH yang sama.
+  const isSK = role === 'operator' || role === 'packing-checker';
 
   const [data, setData] = useState<OpnameRow[]>([]);
   const [loading, setLoading] = useState(true);

@@ -4,7 +4,7 @@ import { getDeliveryOrderDetail, getOutletIdForEmail } from '@/lib/order-outlet'
 
 export const dynamic = 'force-dynamic';
 
-const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'outlet'];
+const READ_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'picker', 'outlet', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
 
 export async function GET(
   _request: Request,

@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
     if (!isAppRole(role)) {
       return NextResponse.json(
-        { error: 'Role tidak valid. Pilih: super-admin, manager, operator, purchasing, atau admin-warehouse' },
+        { error: 'Role tidak valid. Gunakan role yang tersedia di Manajemen Pengguna.' },
         { status: 400 }
       );
     }

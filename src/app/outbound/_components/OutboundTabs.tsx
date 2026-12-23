@@ -24,26 +24,26 @@ const TABS: OutboundTab[] = [
     href: '/outbound',
     label: 'Picking List Generator',
     icon: FileText,
-    roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'],
+    roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'],
     exact: true,
   },
   {
     href: '/outbound/picking',
     label: 'Picking',
     icon: ClipboardList,
-    roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator'],
+    roles: ['super-admin', 'manager', 'admin-warehouse', 'picker', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'],
   },
   {
     href: '/outbound/request-order',
     label: 'Request Order',
     icon: PackagePlus,
-    roles: ['super-admin', 'manager', 'admin-warehouse', 'operator'],
+    roles: ['super-admin', 'manager', 'admin-warehouse', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'],
   },
   {
     href: '/outbound/log',
     label: 'Log Outbound Activity',
     icon: History,
-    roles: ['super-admin', 'manager', 'operator', 'admin-warehouse'],
+    roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'],
   },
 ];
 

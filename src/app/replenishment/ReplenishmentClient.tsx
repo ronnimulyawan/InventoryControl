@@ -89,7 +89,7 @@ export function ReplenishmentPageContent() {
   useEffect(() => {
     if (status === 'authenticated') {
       const role = (session?.user as any)?.role as string | undefined;
-      if (role !== 'super-admin' && role !== 'manager' && role !== 'operator') {
+      if (role !== 'super-admin' && role !== 'manager' && role !== 'operator' && role !== 'packing-checker') {
         router.push('/');
         return;
       }

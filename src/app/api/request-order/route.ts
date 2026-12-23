@@ -4,7 +4,7 @@ import { getDeliveryOrders } from '@/lib/order-outlet';
 
 export const dynamic = 'force-dynamic';
 
-const ADMIN_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'operator'];
+const ADMIN_ROLES = ['super-admin', 'manager', 'admin-warehouse', 'operator', 'packing-checker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'telesales-admin'];
 
 /** GET /api/request-order — daftar DO untuk Admin gudang (generate picking). */
 export async function GET(request: Request) {

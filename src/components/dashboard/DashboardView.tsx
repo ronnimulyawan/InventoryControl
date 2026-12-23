@@ -14,6 +14,7 @@ import {
 import { EnhancedStockTables } from '@/components/dashboard/EnhancedStockTables';
 import { useDashboardStream } from '@/hooks/useDashboardStream';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
+import { ROLE_LABELS_ID } from '@/lib/roles';
 import {
   RefreshCw,
   Loader2,
@@ -259,7 +260,7 @@ export function DashboardView({ initialEntity }: DashboardViewProps) {
           {role && (
             <span className="inline-flex items-center gap-1 text-muted-foreground border-l border-border pl-2 ml-1">
               <Building2 className="h-3.5 w-3.5" />
-              Tampilan: {role === 'super-admin' ? 'Super Admin' : role === 'manager' ? 'Manager' : 'Stockkeeper'}
+              Tampilan: {ROLE_LABELS_ID[role || ''] || role || 'Stockkeeper'}
             </span>
           )}
         </div>

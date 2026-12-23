@@ -101,7 +101,7 @@ function OutboundPageContent() {
   const { data: session } = useSession();
   const isNativeApp = useNativeApp();
   const role = (session?.user as any)?.role as string | undefined;
-  const isStockkeeper = role === 'operator';
+  const isStockkeeper = role === 'operator' || role === 'packing-checker';
   const { entity, setEntity, badge, options } = useEntity();
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [parsedLines, setParsedLines] = useState<ParsedLine[]>([]);

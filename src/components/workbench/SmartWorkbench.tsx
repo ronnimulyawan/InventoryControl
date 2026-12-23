@@ -117,6 +117,41 @@ const ROLE_CONFIG = {
     showInsights: false,
     showQuickActions: false,
   },
+  'packing-checker': {
+    label: 'Packing & Checker',
+    primaryColor: 'bg-emerald-500',
+    workTypes: ['picking', 'opname', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
+  'admin-logistic': {
+    label: 'Admin Logistic',
+    primaryColor: 'bg-indigo-500',
+    workTypes: ['picking', 'opname', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
+  'leader-stockkeeper': {
+    label: 'Leader Stockkeeper',
+    primaryColor: 'bg-lime-600',
+    workTypes: ['picking', 'opname', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
+  'leader-inbound': {
+    label: 'Leader Inbound',
+    primaryColor: 'bg-sky-600',
+    workTypes: ['picking', 'opname', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
+  'telesales-admin': {
+    label: 'Telesales Admin',
+    primaryColor: 'bg-fuchsia-600',
+    workTypes: ['picking', 'opname', 'inbound'] as const,
+    showInsights: false,
+    showQuickActions: true,
+  },
 } as const;
 
 export function SmartWorkbench() {

@@ -38,8 +38,11 @@ import {
   RefreshCw,
   AlertCircle,
   AlertTriangle,
+  Download,
+  Upload,
 } from 'lucide-react';
-import type { AppRole } from '@/lib/roles';
+import { APP_ROLES, ROLE_LABELS_ID, type AppRole } from '@/lib/roles';
+import { downloadWorkbook } from '@/lib/download-xlsx';
 import { isPrimarySuperAdmin } from '@/lib/super-admins';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
@@ -115,6 +118,17 @@ export default function UsersPage() {
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
+  // Bulk import pengguna (upload Excel)
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    total: number;
+    created: number;
+    failed: Array<{ row: number; email: string; reason: string }>;
+  } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
   const addToast = (type: 'success' | 'error', message: string) => {
     const id = Date.now().toString();
     setToasts(prev => [...prev, { id, type, message }]);
@@ -163,6 +177,127 @@ export default function UsersPage() {
       })
       .catch(() => {});
   }, [addDialogOpen]);
+
+  const handleDownloadUserTemplate = async () => {
+    try {
+      const XLSX = await import('xlsx');
+      const wb = XLSX.utils.book_new();
+
+      const header = ['Email', 'Nama', 'Password', 'Role', 'Outlet', 'Entitas'];
+      const wsData = XLSX.utils.aoa_to_sheet([header]);
+      wsData['!cols'] = [
+        { wch: 30 },
+        { wch: 28 },
+        { wch: 18 },
+        { wch: 24 },
+        { wch: 22 },
+        { wch: 12 },
+      ];
+      XLSX.utils.book_append_sheet(wb, wsData, 'Data Pengguna');
+
+      const roleRows: string[][] = [
+        ['Key Role', 'Nama Role (boleh diisi di kolom Role)'],
+        ...APP_ROLES.map((r) => [r, ROLE_LABELS_ID[r] || r]),
+      ];
+      const wsRole = XLSX.utils.aoa_to_sheet(roleRows);
+      wsRole['!cols'] = [{ wch: 24 }, { wch: 34 }];
+      XLSX.utils.book_append_sheet(wb, wsRole, 'Daftar Role');
+
+      const example = [
+        header,
+        ['admin.logistik@bangor.id', 'Contoh Admin Logistic', 'password123', 'Admin Logistic', '', ''],
+        ['checker1@bangor.id', 'Contoh Packing Checker', 'password123', 'Packing & Checker', '', ''],
+        ['outlet.contoh@bangor.id', 'Contoh Akun Outlet', 'password123', 'Outlet', 'Cibadak', 'BBB'],
+      ];
+      const wsExample = XLSX.utils.aoa_to_sheet(example);
+      wsExample['!cols'] = wsData['!cols'];
+      XLSX.utils.book_append_sheet(wb, wsExample, 'Contoh Pengisian');
+
+      downloadWorkbook(wb, 'Template-Import-Pengguna.xlsx');
+    } catch (e) {
+      addToast(
+        'error',
+        e instanceof Error ? e.message : 'Gagal mengunduh template pengguna'
+      );
+    }
+  };
+
+  const handleImportUsers = async () => {
+    if (!importFile) {
+      setImportError('Pilih file Excel terlebih dahulu.');
+      return;
+    }
+    setImportLoading(true);
+    setImportError(null);
+    setImportResult(null);
+    try {
+      const XLSX = await import('xlsx');
+      const buf = await importFile.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheetName = wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      if (!ws) throw new Error('File Excel tidak memiliki sheet data.');
+      const aoa = XLSX.utils.sheet_to_json(ws, {
+        header: 1,
+        defval: '',
+        raw: false,
+      }) as string[][];
+      if (aoa.length < 2) {
+        throw new Error('Sheet pertama harus berisi header dan minimal satu baris data.');
+      }
+
+      const headers = (aoa[0] || []).map((h) => String(h || '').trim().toLowerCase());
+      const findCol = (aliases: string[]) =>
+        headers.findIndex((h) => aliases.some((a) => h === a || h.includes(a)));
+      const emailIdx = findCol(['email', 'e-mail', 'alamat email']);
+      const nameIdx = findCol(['nama', 'name', 'nama lengkap', 'nama pengguna']);
+      const passwordIdx = findCol(['password', 'kata sandi', 'pass']);
+      const roleIdx = findCol(['role', 'peran', 'jabatan']);
+      const outletIdx = findCol(['outlet', 'nama outlet']);
+      const entitasIdx = findCol(['entitas', 'entity']);
+
+      if (emailIdx < 0 || nameIdx < 0 || passwordIdx < 0 || roleIdx < 0) {
+        throw new Error(
+          'Kolom wajib tidak ditemukan. Gunakan template: Email, Nama, Password, Role, Outlet, Entitas.'
+        );
+      }
+
+      const rows = aoa
+        .slice(1)
+        .map((r) => ({
+          email: String(r?.[emailIdx] ?? '').trim(),
+          name: String(r?.[nameIdx] ?? '').trim(),
+          password: String(r?.[passwordIdx] ?? ''),
+          role: String(r?.[roleIdx] ?? '').trim(),
+          outlet: outletIdx >= 0 ? String(r?.[outletIdx] ?? '').trim() : '',
+          entitas: entitasIdx >= 0 ? String(r?.[entitasIdx] ?? '').trim() : '',
+        }))
+        .filter((r) => r.email || r.name || r.password || r.role);
+
+      if (rows.length === 0) {
+        throw new Error('Tidak ada baris data pengguna di sheet pertama.');
+      }
+
+      const res = await fetch('/api/users/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal mengimpor pengguna');
+
+      setImportResult({
+        total: Number(data.total ?? rows.length),
+        created: Number(data.created ?? 0),
+        failed: Array.isArray(data.failed) ? data.failed : [],
+      });
+      if ((data.created ?? 0) > 0) fetchUsers();
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : 'Gagal mengimpor pengguna');
+    } finally {
+      setImportLoading(false);
+    }
+  };
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -364,15 +499,14 @@ export default function UsersPage() {
       'admin-warehouse': 'bg-teal-100 text-teal-800 border-teal-200',
       'picker': 'bg-cyan-100 text-cyan-800 border-cyan-200',
       'outlet': 'bg-pink-100 text-pink-800 border-pink-200',
+      'admin-logistic': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'leader-stockkeeper': 'bg-lime-100 text-lime-800 border-lime-200',
+      'leader-inbound': 'bg-sky-100 text-sky-800 border-sky-200',
+      'telesales-admin': 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200',
+      'packing-checker': 'bg-emerald-100 text-emerald-800 border-emerald-200',
     };
     const labels = {
-      'super-admin': 'Super Admin',
-      'manager': 'Manager',
-      'operator': 'Stockkeeper',
-      'purchasing': 'Purchasing',
-      'admin-warehouse': 'Admin Warehouse',
-      'picker': 'Picker',
-      'outlet': 'Outlet',
+      ...ROLE_LABELS_ID,
     };
     return (
       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${badges[role as keyof typeof badges] || badges.operator}`}>
@@ -425,12 +559,29 @@ export default function UsersPage() {
         ))}
       </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Users className="h-6 w-6" /> Manajemen Pengguna
           </h1>
         </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button type="button" variant="outline" onClick={handleDownloadUserTemplate} className="gap-2">
+            <Download className="h-4 w-4" /> Download Template
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setImportDialogOpen(true);
+              setImportFile(null);
+              setImportResult(null);
+              setImportError(null);
+            }}
+            className="gap-2"
+          >
+            <Upload className="h-4 w-4" /> Upload Excel
+          </Button>
         <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
           <DialogTrigger asChild>
             <Button>
@@ -490,6 +641,11 @@ export default function UsersPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="operator">Stockkeeper - Akses operasional (Inbound, Outbound, Opname)</SelectItem>
+                    <SelectItem value="packing-checker">Packing &amp; Checker - Akses sama persis seperti Stockkeeper</SelectItem>
+                    <SelectItem value="admin-logistic">Admin Logistic - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
+                    <SelectItem value="leader-stockkeeper">Leader Stockkeeper - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
+                    <SelectItem value="leader-inbound">Leader Inbound - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
+                    <SelectItem value="telesales-admin">Telesales Admin - Inbound, Staging, Opname, Outbound, Picking, Request Order, Inventory</SelectItem>
                     <SelectItem value="admin-warehouse">Admin Warehouse - Operasional gudang (Inbound, Staging, Inventory, Outbound, Opname, Label)</SelectItem>
                     <SelectItem value="purchasing">Purchasing - Hanya modul Purchasing (PO, vendor, laporan pembelian)</SelectItem>
                     <SelectItem value="picker">Picker - Menyiapkan barang picking & generate packing list</SelectItem>
@@ -536,7 +692,95 @@ export default function UsersPage() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
+
+      {/* Bulk Import Users Dialog */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5 text-primary" /> Upload Massal Pengguna
+            </DialogTitle>
+            <DialogDescription>
+              Unggah file Excel sesuai template untuk membuat banyak akun sekaligus.
+              Kolom: <span className="font-mono">Email | Nama | Password | Role | Outlet | Entitas</span>.
+              Role boleh diisi nama (mis. Admin Logistic) atau key-nya.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="users-import-file">File Excel (.xlsx / .xls)</Label>
+              <Input
+                id="users-import-file"
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={(e) => {
+                  setImportFile(e.target.files?.[0] ?? null);
+                  setImportResult(null);
+                  setImportError(null);
+                }}
+                disabled={importLoading}
+              />
+              <p className="text-xs text-muted-foreground">
+                Sheet pertama dibaca sebagai data. Sheet “Daftar Role” & “Contoh Pengisian”
+                hanya panduan. Untuk role Outlet, kolom Outlet + Entitas wajib diisi.
+              </p>
+            </div>
+            {importError && (
+              <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-lg">
+                {importError}
+              </div>
+            )}
+            {importResult && (
+              <div className="space-y-2">
+                <div
+                  className={`p-3 border text-sm rounded-lg ${
+                    importResult.failed.length === 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  Import selesai: <b>{importResult.created}</b> dari {importResult.total} pengguna berhasil dibuat
+                  {importResult.failed.length > 0 && `, ${importResult.failed.length} gagal`}.
+                </div>
+                {importResult.failed.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto rounded-lg border border-destructive/20 p-2 text-xs text-destructive space-y-1">
+                    {importResult.failed.map((f, i) => (
+                      <p key={`${f.row}-${f.email}-${i}`}>
+                        Baris {f.row} ({f.email || '-'}): {f.reason}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportDialogOpen(false)}
+              disabled={importLoading}
+            >
+              Tutup
+            </Button>
+            <Button
+              type="button"
+              onClick={handleImportUsers}
+              disabled={!importFile || importLoading}
+              className="gap-2"
+            >
+              {importLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {importLoading ? 'Mengimpor...' : 'Upload & Buat Pengguna'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete confirmation dialog */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -691,6 +935,11 @@ export default function UsersPage() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="operator">Stockkeeper</SelectItem>
+                            <SelectItem value="packing-checker">Packing &amp; Checker</SelectItem>
+                            <SelectItem value="admin-logistic">Admin Logistic</SelectItem>
+                            <SelectItem value="leader-stockkeeper">Leader Stockkeeper</SelectItem>
+                            <SelectItem value="leader-inbound">Leader Inbound</SelectItem>
+                            <SelectItem value="telesales-admin">Telesales Admin</SelectItem>
                             <SelectItem value="admin-warehouse">Admin Warehouse</SelectItem>
                             <SelectItem value="picker">Picker</SelectItem>
                             <SelectItem value="outlet">Outlet</SelectItem>
@@ -793,6 +1042,15 @@ export default function UsersPage() {
                 <li>• Outbound & Picking List</li>
                 <li>• Stock Opname (input count)</li>
                 <li>• Print label rak</li>
+              </ul>
+            </div>
+            <div className="p-4 rounded-lg border border-indigo-200 bg-indigo-50 md:col-span-2">
+              <h4 className="font-semibold text-indigo-800 flex items-center gap-2">
+                <Shield className="h-4 w-4" /> Role Gudang Tambahan
+              </h4>
+              <ul className="text-sm text-indigo-700 mt-2 space-y-1">
+                <li>• <b>Admin Logistic, Leader Stockkeeper, Leader Inbound, Telesales Admin</b> — Inbound, Staging Inbound, Stock Opname, Outbound, Picking List Generator, Picking, Request Order, Inventory</li>
+                <li>• <b>Packing &amp; Checker</b> — akses sama persis seperti Stockkeeper</li>
               </ul>
             </div>
           </div>
