@@ -916,8 +916,7 @@ function StockOpnamePageContent() {
                 <>
                   Rak <b className="font-mono">{calcTarget.rackId}</b> · {calcTarget.skuName}
                   <br />
-                  Stok sistem {calcTarget.qtySistem.toLocaleString('id-ID')} · SOH saat ini{' '}
-                  {calcTarget.qtyFisikSOH.toLocaleString('id-ID')}
+                  SOH saat ini {calcTarget.qtyFisikSOH.toLocaleString('id-ID')}
                 </>
               )}
             </DialogDescription>
