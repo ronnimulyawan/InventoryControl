@@ -83,7 +83,7 @@ export default function InboundForm() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!nomorSJ.trim()) {
+    if (!isNativeApp && !nomorSJ.trim()) {
       setErrorMessage('Nomor Surat Jalan (SJ) wajib diisi.');
       return;
     }
@@ -101,6 +101,13 @@ export default function InboundForm() {
       return;
     }
 
+    // Di aplikasi Android kolom Nomor SJ disembunyikan — buat nomor SJ
+    // otomatis agar pencatatan penerimaan tetap valid.
+    const sjToUse =
+      isNativeApp && !nomorSJ.trim()
+        ? `AUTO-${tanggalInbound || new Date().toISOString().slice(0, 10)}-${Date.now().toString().slice(-6)}`
+        : nomorSJ.trim();
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/inbound/stage', {
@@ -110,7 +117,7 @@ export default function InboundForm() {
           entitas: entity,
           namaBarang: selectedSku,
           totalQty: qtyNum,
-          nomorSJ: nomorSJ.trim(),
+          nomorSJ: sjToUse,
           tanggalInbound,
           remarks: remarks.trim(),
           poNumber: poNumber.trim().toUpperCase(),
@@ -201,17 +208,19 @@ export default function InboundForm() {
               </CardTitle>
             </CardHeader>
             <CardContent className={isNativeApp ? 'p-3 pt-0 space-y-2' : 'space-y-4'}>
-              <div className={`grid ${isNativeApp ? 'grid-cols-2 gap-2' : 'grid-cols-1 sm:grid-cols-2 gap-4'}`}>
-                <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
-                  <Label htmlFor="sj">Nomor Surat Jalan (SJ) *</Label>
-                  <Input
-                    id="sj"
-                    placeholder="Contoh: SJ-2026/XII/001"
-                    value={nomorSJ}
-                    onChange={(e) => setNomorSJ(e.target.value)}
-                    required
-                  />
-                </div>
+              <div className={`grid ${isNativeApp ? 'grid-cols-1 gap-2' : 'grid-cols-1 sm:grid-cols-2 gap-4'}`}>
+                {!isNativeApp && (
+                  <div className="space-y-2">
+                    <Label htmlFor="sj">Nomor Surat Jalan (SJ) *</Label>
+                    <Input
+                      id="sj"
+                      placeholder="Contoh: SJ-2026/XII/001"
+                      value={nomorSJ}
+                      onChange={(e) => setNomorSJ(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
                 <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                   <Label htmlFor="tgl-inbound">Tanggal Penerimaan *</Label>
                   <Input
@@ -250,7 +259,7 @@ export default function InboundForm() {
                 )}
               </div>
 
-              <div className={`grid ${isNativeApp ? 'grid-cols-2 gap-2' : 'grid-cols-1 sm:grid-cols-2 gap-4'}`}>
+              <div className={`grid ${isNativeApp ? 'grid-cols-1 gap-2' : 'grid-cols-1 sm:grid-cols-2 gap-4'}`}>
                 <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                   <Label htmlFor="qty">Kuantitas *</Label>
                   <Input
@@ -264,35 +273,37 @@ export default function InboundForm() {
                     required
                   />
                 </div>
-                <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
-                  <Label htmlFor="remarks">Catatan (opsional)</Label>
-                  <Input
-                    id="remarks"
-                    placeholder="Keterangan tambahan"
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                  />
-                </div>
-                <div className={`${isNativeApp ? 'space-y-1 col-span-2' : 'space-y-2'}`}>
-                  <Label htmlFor="poNumber">Nomor PO (opsional)</Label>
-                  <Input
-                    id="poNumber"
-                    placeholder="Cth: PO-261213-000001"
-                    value={poNumber}
-                    onChange={(e) => setPoNumber(e.target.value)}
-                  />
-                  {!isNativeApp && (
-                    <p className="text-xs text-muted-foreground">
-                      Isi bila barang ini untuk PO Purchasing — dipakai Actual Order.
-                    </p>
-                  )}
-                </div>
+                {!isNativeApp && (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="remarks">Catatan (opsional)</Label>
+                      <Input
+                        id="remarks"
+                        placeholder="Keterangan tambahan"
+                        value={remarks}
+                        onChange={(e) => setRemarks(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="poNumber">Nomor PO (opsional)</Label>
+                      <Input
+                        id="poNumber"
+                        placeholder="Cth: PO-261213-000001"
+                        value={poNumber}
+                        onChange={(e) => setPoNumber(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Isi bila barang ini untuk PO Purchasing — dipakai Actual Order.
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
 
               <Button
                 type="submit"
                 className={`w-full font-semibold ${isNativeApp ? 'py-4 text-sm' : 'text-base py-6'}`}
-                disabled={submitting || !selectedSku || !nomorSJ.trim() || !(Number(qty) > 0)}
+                disabled={submitting || !selectedSku || (!isNativeApp && !nomorSJ.trim()) || !(Number(qty) > 0)}
               >
                 {submitting ? (
                   <>
