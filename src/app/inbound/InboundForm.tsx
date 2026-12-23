@@ -16,6 +16,7 @@ import {
 import { Loader2, ArrowLeft, Check, AlertCircle, PackageOpen, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useEntity } from '@/hooks/useEntity';
+import { useSession } from 'next-auth/react';
 import { useNativeApp } from '@/hooks/useNativeApp';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { jakartaDateKey } from '@/lib/opname-daily';
@@ -24,7 +25,13 @@ import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 
 export default function InboundForm() {
   const { entity, badge } = useEntity();
+  const { data: session } = useSession();
   const isNativeApp = useNativeApp();
+  const role = (session?.user as { role?: string } | undefined)?.role;
+  // Hanya Super Admin, Admin Warehouse, dan role Inbound yang boleh
+  // mengisi & mengirim data penerimaan. Role lain terkunci (read-only).
+  const canSubmitInbound =
+    role === 'super-admin' || role === 'admin-warehouse' || role === 'inbound';
 
   // Di aplikasi Android halaman Inbound tidak dapat digeser (scroll) naik/turun;
   // hanya daftar pilihan SKU (dropdown) yang dapat di-scroll.
@@ -90,6 +97,7 @@ export default function InboundForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSubmitInbound) return;
     setErrorMessage(null);
     setSuccessMessage(null);
 
@@ -228,6 +236,7 @@ export default function InboundForm() {
                       value={nomorSJ}
                       onChange={(e) => setNomorSJ(e.target.value)}
                       required
+                      disabled={!canSubmitInbound}
                     />
                   </div>
                 )}
@@ -239,6 +248,7 @@ export default function InboundForm() {
                     value={tanggalInbound}
                     onChange={(e) => setTanggalInbound(e.target.value)}
                     required
+                    disabled={!canSubmitInbound}
                   />
                 </div>
               </div>
@@ -250,8 +260,12 @@ export default function InboundForm() {
                     <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar SKU...
                   </div>
                 ) : (
-                  <Select value={selectedSku} onValueChange={setSelectedSku}>
-                    <SelectTrigger id="sku">
+                  <Select
+                    value={selectedSku}
+                    onValueChange={setSelectedSku}
+                    disabled={!canSubmitInbound}
+                  >
+                    <SelectTrigger id="sku" disabled={!canSubmitInbound}>
                       <SelectValue placeholder="Pilih Nama Barang" />
                     </SelectTrigger>
                     <SelectContent className="max-h-60">
@@ -281,6 +295,7 @@ export default function InboundForm() {
                     value={qty}
                     onChange={(e) => setQty(e.target.value)}
                     required
+                    disabled={!canSubmitInbound}
                   />
                 </div>
                 {!isNativeApp && (
@@ -292,6 +307,7 @@ export default function InboundForm() {
                         placeholder="Keterangan tambahan"
                         value={remarks}
                         onChange={(e) => setRemarks(e.target.value)}
+                        disabled={!canSubmitInbound}
                       />
                     </div>
                     <div className="space-y-2">
@@ -301,6 +317,7 @@ export default function InboundForm() {
                         placeholder="Cth: PO-261213-000001"
                         value={poNumber}
                         onChange={(e) => setPoNumber(e.target.value)}
+                        disabled={!canSubmitInbound}
                       />
                       <p className="text-xs text-muted-foreground">
                         Isi bila barang ini untuk PO Purchasing — dipakai Actual Order.
@@ -313,7 +330,13 @@ export default function InboundForm() {
               <Button
                 type="submit"
                 className={`w-full font-semibold ${isNativeApp ? 'py-4 text-sm' : 'text-base py-6'}`}
-                disabled={submitting || !selectedSku || (!isNativeApp && !nomorSJ.trim()) || !(Number(qty) > 0)}
+                disabled={
+                  !canSubmitInbound ||
+                  submitting ||
+                  !selectedSku ||
+                  (!isNativeApp && !nomorSJ.trim()) ||
+                  !(Number(qty) > 0)
+                }
               >
                 {submitting ? (
                   <>
