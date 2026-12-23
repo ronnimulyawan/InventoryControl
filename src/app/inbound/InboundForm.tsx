@@ -16,11 +16,27 @@ import {
 import { Loader2, ArrowLeft, Check, AlertCircle, PackageOpen, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useEntity } from '@/hooks/useEntity';
+import { useNativeApp } from '@/hooks/useNativeApp';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { redirectToLoginIfUnauthorized } from '@/lib/client-auth';
 
 export default function InboundForm() {
   const { entity, badge } = useEntity();
+  const isNativeApp = useNativeApp();
+
+  // Di aplikasi Android halaman Inbound tidak dapat digeser (scroll) naik/turun;
+  // hanya daftar pilihan SKU (dropdown) yang dapat di-scroll.
+  useEffect(() => {
+    if (!isNativeApp) return;
+    const prevHtml = document.documentElement.style.overflow;
+    const prevBody = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prevHtml;
+      document.body.style.overflow = prevBody;
+    };
+  }, [isNativeApp]);
 
   const [skuList, setSkuList] = useState<Array<{ skuId: string; namaBarang: string; entitas: string }>>([]);
   const [selectedSku, setSelectedSku] = useState('');
@@ -129,51 +145,64 @@ export default function InboundForm() {
         : 'Pilih entitas BBB atau BBT di sidebar — barang akan masuk ke Stage sesuai entitasnya (BBB → Stage-12, BBT → Stage-11).';
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 py-6 max-w-3xl">
-        <div className="flex items-center gap-4 mb-6">
+    <div
+      className={isNativeApp ? 'bg-background overflow-hidden touch-none' : 'min-h-screen bg-background'}
+      style={
+        isNativeApp
+          ? {
+              height:
+                'calc(100dvh - 9rem - var(--safe-top) - var(--safe-bottom))',
+              overscrollBehavior: 'none',
+            }
+          : undefined
+      }
+    >
+      <div className={`container mx-auto max-w-3xl ${isNativeApp ? 'h-full flex flex-col px-3 py-2' : 'px-4 py-6'}`}>
+        <div className={`flex items-center gap-4 ${isNativeApp ? 'mb-2' : 'mb-6'}`}>
           <Link href="/">
             <Button variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Inbound</h1>
+            <h1 className={`font-bold tracking-tight ${isNativeApp ? 'text-xl' : 'text-2xl'}`}>Inbound</h1>
           </div>
           <span className={`ml-auto inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${entityBadgeColor.badge}`}>
             Inbound — {entityLabel}
           </span>
         </div>
 
-        <div className="mb-4 p-3 rounded-md bg-primary/10 border border-primary/20 flex items-center gap-2 text-sm">
-          <Info className="h-4 w-4 flex-shrink-0 text-primary" />
-          <span>{stageHint} Pemindahan ke rak tujuan dan pengisian tanggal kedaluwarsa dilakukan Stockkeeper di halaman Staging Inbound.</span>
-        </div>
+        {!isNativeApp && (
+          <div className="mb-4 p-3 rounded-md bg-primary/10 border border-primary/20 flex items-center gap-2 text-sm">
+            <Info className="h-4 w-4 flex-shrink-0 text-primary" />
+            <span>{stageHint} Pemindahan ke rak tujuan dan pengisian tanggal kedaluwarsa dilakukan Stockkeeper di halaman Staging Inbound.</span>
+          </div>
+        )}
 
         {errorMessage && (
-          <div className="mb-4 p-4 rounded-md bg-destructive/10 border border-destructive/20 flex items-center gap-3 text-destructive">
+          <div className={`${isNativeApp ? 'mb-2 p-2' : 'mb-4 p-4'} rounded-md bg-destructive/10 border border-destructive/20 flex items-center gap-3 text-destructive`}>
             <AlertCircle className="h-5 w-5 flex-shrink-0" />
             <span className="text-sm">{errorMessage}</span>
           </div>
         )}
 
         {successMessage && (
-          <div className="mb-4 p-4 rounded-md bg-green-500/10 border border-green-500/20 flex items-center gap-3 text-green-700">
+          <div className={`${isNativeApp ? 'mb-2 p-2' : 'mb-4 p-4'} rounded-md bg-green-500/10 border border-green-500/20 flex items-center gap-3 text-green-700`}>
             <Check className="h-5 w-5 flex-shrink-0" />
             <span className="text-sm">{successMessage}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className={isNativeApp ? 'flex-1 min-h-0' : undefined}>
           <Card>
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
+            <CardHeader className={isNativeApp ? 'p-3 pb-1' : undefined}>
+              <CardTitle className={`${isNativeApp ? 'text-base' : 'text-lg'} flex items-center gap-2`}>
                 <PackageOpen className="h-5 w-5" /> Data Penerimaan
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
+            <CardContent className={isNativeApp ? 'p-3 pt-0 space-y-2' : 'space-y-4'}>
+              <div className={`grid ${isNativeApp ? 'grid-cols-2 gap-2' : 'grid-cols-1 sm:grid-cols-2 gap-4'}`}>
+                <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                   <Label htmlFor="sj">Nomor Surat Jalan (SJ) *</Label>
                   <Input
                     id="sj"
@@ -183,7 +212,7 @@ export default function InboundForm() {
                     required
                   />
                 </div>
-                <div className="space-y-2">
+                <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                   <Label htmlFor="tgl-inbound">Tanggal Penerimaan *</Label>
                   <Input
                     id="tgl-inbound"
@@ -195,7 +224,7 @@ export default function InboundForm() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                 <Label htmlFor="sku">Nama Barang (SKU) *</Label>
                 {loadingSkus ? (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
@@ -221,8 +250,8 @@ export default function InboundForm() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
+              <div className={`grid ${isNativeApp ? 'grid-cols-2 gap-2' : 'grid-cols-1 sm:grid-cols-2 gap-4'}`}>
+                <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                   <Label htmlFor="qty">Kuantitas *</Label>
                   <Input
                     id="qty"
@@ -235,7 +264,7 @@ export default function InboundForm() {
                     required
                   />
                 </div>
-                <div className="space-y-2">
+                <div className={isNativeApp ? 'space-y-1' : 'space-y-2'}>
                   <Label htmlFor="remarks">Catatan (opsional)</Label>
                   <Input
                     id="remarks"
@@ -244,7 +273,7 @@ export default function InboundForm() {
                     onChange={(e) => setRemarks(e.target.value)}
                   />
                 </div>
-                <div className="space-y-2">
+                <div className={`${isNativeApp ? 'space-y-1 col-span-2' : 'space-y-2'}`}>
                   <Label htmlFor="poNumber">Nomor PO (opsional)</Label>
                   <Input
                     id="poNumber"
@@ -252,15 +281,17 @@ export default function InboundForm() {
                     value={poNumber}
                     onChange={(e) => setPoNumber(e.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Isi bila barang ini untuk PO Purchasing — dipakai Actual Order.
-                  </p>
+                  {!isNativeApp && (
+                    <p className="text-xs text-muted-foreground">
+                      Isi bila barang ini untuk PO Purchasing — dipakai Actual Order.
+                    </p>
+                  )}
                 </div>
               </div>
 
               <Button
                 type="submit"
-                className="w-full text-base font-semibold py-6"
+                className={`w-full font-semibold ${isNativeApp ? 'py-4 text-sm' : 'text-base py-6'}`}
                 disabled={submitting || !selectedSku || !nomorSJ.trim() || !(Number(qty) > 0)}
               >
                 {submitting ? (
