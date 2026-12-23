@@ -151,8 +151,7 @@ function LoginForm() {
         </form>
 
         <div className="login-tagline-enter mt-4 text-center text-[11px] leading-relaxed text-purple-200/45">
-          Akses terbatas, info pemilik APK di{' '}
-          <span className="font-mono text-purple-200/70">ronnimulyawan.rm@gmail.com</span>
+          Akses terbatas, info pemilik APK di ronnimulyawan.rm@gmail.com
         </div>
       </CardContent>
     </Card>
