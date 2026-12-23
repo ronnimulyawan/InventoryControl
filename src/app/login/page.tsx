@@ -79,8 +79,8 @@ function LoginForm() {
           />
         </div>
         <CardTitle className="text-2xl font-bold tracking-tight text-white">AYODONG</CardTitle>
-        <CardDescription className="text-sm text-purple-200/60">
-          Masuk ke sistem kontrol stok dan inbound gudang
+        <CardDescription className="login-tagline-enter text-sm text-purple-200/60">
+          Warehouse Management System
         </CardDescription>
       </CardHeader>
       <CardContent>
