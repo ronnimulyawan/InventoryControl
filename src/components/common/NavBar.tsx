@@ -389,6 +389,23 @@ export function NavBar() {
                 ]
               : nativeBottomItems;
 
+  // Menu bawah yang dipakai di mobile web maupun aplikasi Android.
+  // Role tertentu mendapat susunan menu khusus (sama di web & APK).
+  const roleSpecificBottomNav = [
+    'purchasing',
+    'outlet',
+    'picker',
+    'operator',
+    'packing-checker',
+    'leader-inbound',
+    'inbound',
+  ].includes(role || '');
+  const mobileBottomItems = roleSpecificBottomNav
+    ? nativeItemsForRole
+    : isNativeApp
+      ? nativeBottomItems
+      : bottomNavItems;
+
   // Check if a section has an active route
   const isSectionActive = (section: NavSection) =>
     section.items.some((item) =>
@@ -924,10 +941,10 @@ export function NavBar() {
         <div
           className="grid"
           style={{
-            gridTemplateColumns: `repeat(${(isNativeApp ? nativeItemsForRole.length : bottomNavItems.length) + 1}, minmax(0, 1fr))`,
+            gridTemplateColumns: `repeat(${mobileBottomItems.length + 1}, minmax(0, 1fr))`,
           }}
         >
-          {(isNativeApp ? nativeItemsForRole : bottomNavItems).map((item) => (
+          {mobileBottomItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
