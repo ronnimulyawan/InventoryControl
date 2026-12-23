@@ -6,7 +6,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, RefreshCw, CheckCircle2, Globe, AlertTriangle, Target, TrendingUp, Search, Download } from 'lucide-react';
+import { Loader2, RefreshCw, CheckCircle2, Globe, AlertTriangle, Target, TrendingUp, Search, Download, Calculator } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useEntity } from '@/hooks/useEntity';
 import { ENTITY_COLORS } from '@/lib/constants';
 import { filterActiveSkus } from '@/lib/warehouse-optimization';
@@ -64,6 +72,103 @@ function todayJakarta(): string {
   }).format(new Date());
 }
 
+/** Evaluator aritmetika sederhana (+, −, ×, ÷, tanda kurung) tanpa eval. */
+function evaluateMathExpression(input: string): number | null {
+  const s = input
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/−/g, '-')
+    .replace(/\s+/g, '');
+  if (!s) return null;
+  let i = 0;
+
+  const parseExpr = (): number => {
+    let value = parseTerm();
+    while (i < s.length && (s[i] === '+' || s[i] === '-')) {
+      const op = s[i++];
+      const rhs = parseTerm();
+      value = op === '+' ? value + rhs : value - rhs;
+    }
+    return value;
+  };
+
+  const parseTerm = (): number => {
+    let value = parseFactor();
+    while (i < s.length && (s[i] === '*' || s[i] === '/')) {
+      const op = s[i++];
+      const rhs = parseFactor();
+      value = op === '*' ? value * rhs : value / rhs;
+    }
+    return value;
+  };
+
+  const parseFactor = (): number => {
+    if (s[i] === '+') {
+      i++;
+      return parseFactor();
+    }
+    if (s[i] === '-') {
+      i++;
+      return -parseFactor();
+    }
+    if (s[i] === '(') {
+      i++;
+      const value = parseExpr();
+      if (s[i] !== ')') throw new Error('kurung tidak seimbang');
+      i++;
+      return value;
+    }
+    const start = i;
+    while (i < s.length && /[0-9.]/.test(s[i])) i++;
+    const raw = s.slice(start, i);
+    if (!raw || raw === '.' || (raw.match(/\./g) || []).length > 1) {
+      throw new Error('angka tidak valid');
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n)) throw new Error('angka tidak valid');
+    return n;
+  };
+
+  try {
+    const result = parseExpr();
+    if (i !== s.length || !Number.isFinite(result)) return null;
+    return Math.round((result + Number.EPSILON) * 1e6) / 1e6;
+  } catch {
+    return null;
+  }
+}
+
+function prettyMathExpression(expr: string): string {
+  return expr.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+}
+
+function formatCalcNumber(value: number): string {
+  return value.toLocaleString('id-ID', { maximumFractionDigits: 6 });
+}
+
+const CALC_KEYS: Array<{ label: string; token?: string; action?: 'clear' | 'back' }> = [
+  { label: 'C', action: 'clear' },
+  { label: '(', token: '(' },
+  { label: ')', token: ')' },
+  { label: '⌫', action: 'back' },
+  { label: '7', token: '7' },
+  { label: '8', token: '8' },
+  { label: '9', token: '9' },
+  { label: '÷', token: '/' },
+  { label: '4', token: '4' },
+  { label: '5', token: '5' },
+  { label: '6', token: '6' },
+  { label: '×', token: '*' },
+  { label: '1', token: '1' },
+  { label: '2', token: '2' },
+  { label: '3', token: '3' },
+  { label: '−', token: '-' },
+  { label: '0', token: '0' },
+  { label: '00', token: '00' },
+  { label: '.', token: '.' },
+  { label: '+', token: '+' },
+];
+
 const STATUS_BADGE: Record<ToleranceStatus, string> = {
   Akurat: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
   Toleransi: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
@@ -86,8 +191,11 @@ function StockOpnamePageContent() {
   const pendingRef = useRef<Record<string, number>>({});
   const lastSavedRef = useRef<Record<string, number>>({});
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const sohInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [calcTarget, setCalcTarget] = useState<OpnameRow | null>(null);
+  const [calcExpr, setCalcExpr] = useState('');
   const [tab, setTab] = useState<'priority' | 'all'>('priority');
   const [search, setSearch] = useState('');
   const [histFrom, setHistFrom] = useState(() => todayJakarta());
@@ -293,6 +401,106 @@ function StockOpnamePageContent() {
       setLoading(false);
     }
   }
+
+  const calcResult = useMemo(() => evaluateMathExpression(calcExpr), [calcExpr]);
+
+  function appendCalcToken(token: string) {
+    setCalcExpr((prev) => {
+      if (/^[+\-*/]$/.test(token)) {
+        if (!prev) return token === '-' ? '-' : '';
+        const last = prev.slice(-1);
+        if (/[+\-*/]/.test(last)) return prev.slice(0, -1) + token;
+        if (last === '(') return token === '-' ? prev + token : prev;
+        return prev + token;
+      }
+      if (token === '(' || token === ')') return prev + token;
+      if (token === '.') {
+        const current = (prev.match(/[0-9.]*$/) || [''])[0];
+        if (current.includes('.')) return prev;
+        if (current === '') return prev + '0.';
+        return prev + '.';
+      }
+      if (/^\d+$/.test(token)) {
+        const current = (prev.match(/[0-9.]*$/) || [''])[0];
+        if (current === '0') return prev.slice(0, -1) + token;
+        return prev + token;
+      }
+      return prev;
+    });
+  }
+
+  function backspaceCalc() {
+    setCalcExpr((prev) => prev.slice(0, -1));
+  }
+
+  function handleApplyCalc() {
+    if (!calcTarget || calcResult === null || calcResult < 0) return;
+    const { rackId, skuName } = calcTarget;
+    const key = `${rackId}-${skuName}`;
+    if (saveTimers.current[key]) {
+      clearTimeout(saveTimers.current[key]);
+      delete saveTimers.current[key];
+    }
+    const soh = calcResult;
+    const el = sohInputRefs.current[key];
+    if (el) el.value = String(soh);
+    setCalcTarget(null);
+    setCalcExpr('');
+    applyLocalSaved(rackId, skuName, soh);
+    void handleSave(rackId, skuName, soh);
+  }
+
+  // Input keyboard fisik saat dialog kalkulator terbuka.
+  useEffect(() => {
+    if (!calcTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key) || e.key === '.' || e.key === '(' || e.key === ')') {
+        e.preventDefault();
+        appendCalcToken(e.key);
+        return;
+      }
+      if (['+', '-', '*', '/'].includes(e.key)) {
+        e.preventDefault();
+        appendCalcToken(e.key);
+        return;
+      }
+      if (e.key === 'x' || e.key === 'X') {
+        e.preventDefault();
+        appendCalcToken('*');
+        return;
+      }
+      if (e.key === ':') {
+        e.preventDefault();
+        appendCalcToken('/');
+        return;
+      }
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        backspaceCalc();
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        setCalcExpr('');
+        return;
+      }
+      if (e.key === 'Escape') {
+        setCalcTarget(null);
+        setCalcExpr('');
+        return;
+      }
+      if (e.key === 'Enter') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'BUTTON') return;
+        e.preventDefault();
+        handleApplyCalc();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calcTarget, calcExpr, calcResult]);
 
   // ---- Summary metrics -----------------------------------------------------
   const metrics = useMemo(() => {
@@ -523,9 +731,14 @@ function StockOpnamePageContent() {
                             type="number"
                             inputMode="numeric"
                             min={0}
+                            ref={(el) => {
+                              const inputKey = `${row.rackId}-${row.skuName}`;
+                              if (el) sohInputRefs.current[inputKey] = el;
+                              else delete sohInputRefs.current[inputKey];
+                            }}
                             key={`${row.rackId}-${row.skuName}-${refreshVersion}`}
                             defaultValue={row.qtyFisikSOH}
-                            className="w-28 text-right"
+                            className="w-24 sm:w-28 text-right"
                             placeholder="0"
                             onChange={(e) => scheduleAutoSave(row.rackId, row.skuName, e.target.value)}
                             onFocus={(e) => {
@@ -546,6 +759,20 @@ function StockOpnamePageContent() {
                               if (e.key === 'Enter') e.currentTarget.blur();
                             }}
                           />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            className="h-9 w-9 shrink-0"
+                            title="Buka kalkulator"
+                            aria-label={`Buka kalkulator untuk ${row.skuName}`}
+                            onClick={() => {
+                              setCalcTarget(row);
+                              setCalcExpr('');
+                            }}
+                          >
+                            <Calculator className="h-4 w-4" />
+                          </Button>
                         </div>
                       </TableCell>
                       {!isSK && (
@@ -668,6 +895,96 @@ function StockOpnamePageContent() {
         </CardContent>
       </Card>
       )}
+
+      {/* Kalkulator Stok Fisik */}
+      <Dialog
+        open={calcTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCalcTarget(null);
+            setCalcExpr('');
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[360px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calculator className="h-5 w-5 text-primary" /> Kalkulator Stok Fisik
+            </DialogTitle>
+            <DialogDescription>
+              {calcTarget && (
+                <>
+                  Rak <b className="font-mono">{calcTarget.rackId}</b> · {calcTarget.skuName}
+                  <br />
+                  Stok sistem {calcTarget.qtySistem.toLocaleString('id-ID')} · SOH saat ini{' '}
+                  {calcTarget.qtyFisikSOH.toLocaleString('id-ID')}
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-xl border border-border bg-muted/40 p-3 text-right">
+            <p className="min-h-5 truncate text-xs text-muted-foreground">
+              {calcExpr ? prettyMathExpression(calcExpr) : 'Ketik atau tekan angka…'}
+            </p>
+            <p className="mt-1 font-mono text-3xl font-bold leading-tight break-all">
+              {calcResult !== null
+                ? formatCalcNumber(calcResult)
+                : calcExpr
+                  ? '—'
+                  : '0'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {CALC_KEYS.map((key) => (
+              <Button
+                key={key.label}
+                type="button"
+                variant={
+                  key.action === 'clear' || key.action === 'back'
+                    ? 'secondary'
+                    : ['+', '-', '*', '/'].includes(key.token || '')
+                      ? 'default'
+                      : 'outline'
+                }
+                className="h-11 text-base font-semibold"
+                onClick={() => {
+                  if (key.action === 'clear') setCalcExpr('');
+                  else if (key.action === 'back') backspaceCalc();
+                  else if (key.token) appendCalcToken(key.token);
+                }}
+              >
+                {key.label}
+              </Button>
+            ))}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCalcTarget(null);
+                setCalcExpr('');
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              onClick={handleApplyCalc}
+              disabled={calcResult === null || calcResult < 0}
+              className="gap-2"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {calcResult !== null && calcResult >= 0
+                ? `Masukkan Hasil (${formatCalcNumber(calcResult)})`
+                : 'Masukkan Hasil'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
