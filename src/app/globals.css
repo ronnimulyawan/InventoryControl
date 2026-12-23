@@ -139,6 +139,71 @@
   }
 }
 
+/* ===== Animations: Login & App Entry ===== */
+@keyframes login-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes login-glow-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(14px, -12px, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes app-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes error-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.login-card-enter {
+  animation: login-card-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.login-glow-a {
+  animation: login-glow-float 9s ease-in-out infinite;
+}
+.login-glow-b {
+  animation: login-glow-float 12s ease-in-out infinite reverse;
+}
+.login-error-shake {
+  animation: error-shake 0.35s ease-in-out;
+}
+.app-enter {
+  animation: app-enter 0.35s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-card-enter,
+  .login-glow-a,
+  .login-glow-b,
+  .login-error-shake,
+  .app-enter {
+    animation: none !important;
+  }
+}
+
 /* ===== Native Android app (Capacitor WebView) ===== */
 .native-app body {
   overscroll-behavior-y: none;

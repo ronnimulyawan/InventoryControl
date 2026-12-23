@@ -79,7 +79,13 @@ function ShellBody({ children }: { children: React.ReactNode }) {
       >
         {/* Top spacing for mobile header (termasuk safe-area status bar) */}
         <div className="lg:hidden shrink-0" style={{ height: 'calc(4rem + var(--safe-top))' }} />
-        <div className="flex-1 min-w-0 pb-[calc(5rem+var(--safe-bottom))] lg:pb-0">
+        <div
+          key={isLogin ? 'login' : pathname}
+          className={cn(
+            'flex-1 min-w-0 pb-[calc(5rem+var(--safe-bottom))] lg:pb-0',
+            !isLogin && 'app-enter'
+          )}
+        >
           {children}
         </div>
       </main>
