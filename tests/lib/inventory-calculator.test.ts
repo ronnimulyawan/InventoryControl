@@ -123,6 +123,24 @@ describe('inventory-calculator', () => {
     const result = calculateInventoryMetrics(input)[0];
     expect(result.doi).toBe(999);
     expect(result.avgDailyUsage).toBe(0);
+    // Ada stok (100) tanpa pemakaian → tetap AMAN (DOI tak terhingga)
+    expect(result.status).toBe('AMAN');
+  });
+
+  // 1b. Stok 0 harus KRITIS walau belum ada riwayat pemakaian
+  it('should mark zero stock as KRITIS even without usage history', () => {
+    const input: CalculatorInput = {
+      lots: [],
+      catalog: [
+        { ...mockCatalogEntries[0], namaBarang: 'ZeroStockItem', skuId: 'SKU-ZERO', unitCost: 5, leadTimeDays: 3, safetyStockDays: 3 },
+      ],
+      ledger: [],
+      entity: 'ALL',
+    };
+    const result = calculateInventoryMetrics(input)[0];
+    expect(result.currentStock).toBe(0);
+    expect(result.avgDailyUsage).toBe(0);
+    expect(result.status).toBe('KRITIS');
   });
 
   // 2. KRITIS when doi < leadTime
@@ -317,6 +335,52 @@ describe('inventory-calculator', () => {
     expect(results.find(r => r.skuName === 'Banana')).toBeDefined();
     expect(results.find(r => r.skuName === 'Orange')).toBeUndefined();
     expect(results.find(r => r.skuName === 'Grapes')).toBeDefined();
+  });
+
+  // 8. Entitas transaksi mengikuti rak fisik, bukan kolom entitas ledger
+  it('should resolve ledger entity from rack, not ledger.entitas', () => {
+    const lots: InventoryLot[] = [
+      { ...mockInventoryLots[0], nomorRak: 'R1', namaBarang: 'RackItem', entitas: 'BBB', qtySistem: 50, skuId: 'SKU-R1' },
+      // baris placeholder rak kosong milik BBT (seperti hasil getInventoryLots)
+      { ...mockInventoryLots[0], nomorRak: 'RBT', namaBarang: '-', entitas: 'BBT', qtySistem: 0, skuId: '' },
+    ];
+    const catalog: CatalogEntry[] = [
+      { ...mockCatalogEntries[0], skuId: 'SKU-R1', namaBarang: 'RackItem', entitas: 'BBB', leadTimeDays: 3, safetyStockDays: 3 },
+      { ...mockCatalogEntries[0], skuId: 'SKU-R2', namaBarang: 'RackItem', entitas: 'BBT', leadTimeDays: 3, safetyStockDays: 3 },
+    ];
+    // Outbound tercatat di rak RBT (BBT) tapi kolom entitas ledger keliru 'BBB'
+    const ledger: LedgerEntry[] = generate30DaysLedger('RackItem', 5, 'LR').map((e) => ({
+      ...e,
+      rackId: 'RBT',
+      entitas: 'BBB',
+    }));
+
+    const bbt = calculateInventoryMetrics({ lots, catalog, ledger, entity: 'BBT' }).find(
+      (r) => r.skuName === 'RackItem'
+    )!;
+    const bbb = calculateInventoryMetrics({ lots, catalog, ledger, entity: 'BBB' }).find(
+      (r) => r.skuName === 'RackItem'
+    )!;
+
+    expect(bbt.avgDailyUsage).toBe(5);
+    expect(bbb.avgDailyUsage).toBe(0);
+  });
+
+  // 9. SKU stok aktual Inventory yang belum ada di Catalog tetap ditampilkan
+  it('should include actual inventory SKUs that are missing from catalog', () => {
+    const lots: InventoryLot[] = [
+      { ...mockInventoryLots[0], nomorRak: 'R1', namaBarang: 'UnknownItem', entitas: 'BBB', qtySistem: 40, skuId: '' },
+    ];
+    const results = calculateInventoryMetrics({
+      lots,
+      catalog: [],
+      ledger: [],
+      entity: 'BBB',
+    });
+    expect(results.length).toBe(1);
+    expect(results[0].skuName).toBe('UnknownItem');
+    expect(results[0].currentStock).toBe(40);
+    expect(results[0].unitCost).toBe(0);
   });
 });
 

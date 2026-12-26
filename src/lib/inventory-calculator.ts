@@ -1,4 +1,3 @@
-
 // src/lib/inventory-calculator.ts
 import { CatalogEntry, LedgerEntry, InventoryLot } from './db';
 import { calculateForecast } from './forecast';
@@ -32,66 +31,184 @@ export interface CalculatorInput {
   entity: 'BBB' | 'BBT' | 'ALL';
 }
 
+type Entitas = 'BBB' | 'BBT';
+
+const DEFAULT_LEAD_TIME_DAYS = 3;
+const DEFAULT_SAFETY_STOCK_DAYS = 3;
+const MONTHS_IN_FORECAST_HISTORY = 12;
+const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function normalizeName(name: unknown): string {
+  return String(name ?? '').trim().toLowerCase();
+}
+
+function toEntity(value: unknown): Entitas {
+  return String(value ?? '').trim().toUpperCase() === 'BBT' ? 'BBT' : 'BBB';
+}
+
+function jakartaYearMonth(date: Date): { year: number; month: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(date);
+  const year = Number(parts.find((p) => p.type === 'year')?.value);
+  const month = Number(parts.find((p) => p.type === 'month')?.value);
+  return { year, month };
+}
+
+function jakartaMonthStartMs(year: number, month: number): number {
+  return Date.UTC(year, month - 1, 1) - JAKARTA_OFFSET_MS;
+}
+
+/**
+ * Rentang bulan kalender lengkap terakhir (Asia/Jakarta), urut lama → baru.
+ * Bulan berjalan yang belum selesai tidak diikutkan agar demand bulan ini
+ * tidak diremehkan (sesuai spesifikasi forecast).
+ */
+function buildCompleteMonthRanges(
+  count: number,
+  now: Date
+): Array<{ startMs: number; endMs: number }> {
+  const { year, month } = jakartaYearMonth(now);
+  const ranges: Array<{ startMs: number; endMs: number }> = [];
+
+  for (let i = count; i >= 1; i--) {
+    const total = year * 12 + (month - 1) - i;
+    const y = Math.floor(total / 12);
+    const m = (total % 12) + 1;
+
+    const nextTotal = total + 1;
+    const ny = Math.floor(nextTotal / 12);
+    const nm = (nextTotal % 12) + 1;
+
+    ranges.push({
+      startMs: jakartaMonthStartMs(y, m),
+      endMs: jakartaMonthStartMs(ny, nm) - 1,
+    });
+  }
+
+  return ranges;
+}
+
 export function calculateInventoryMetrics(input: CalculatorInput): CalculatorResult[] {
   const { lots, catalog, ledger, entity } = input;
-  const results: CalculatorResult[] = [];
 
-  const filteredCatalog = catalog.filter(
-    (item) => entity === 'ALL' || item.entitas === entity
-  );
+  // ------------------------------------------------------------------------
+  // Peta rak -> entitas. Sama seperti menu Inventory / Stock Opname, entitas
+  // sebuah transaksi ditentukan dari rak fisiknya (physical_warehouse),
+  // bukan dari kolom ledger.entitas yang bisa saja keliru pada data lama.
+  // ------------------------------------------------------------------------
+  const rackEntity = new Map<string, Entitas>();
+  for (const lot of lots) {
+    const rackKey = String(lot.nomorRak ?? '').trim().toLowerCase();
+    if (!rackKey) continue;
+    if (!rackEntity.has(rackKey)) rackEntity.set(rackKey, toEntity(lot.entitas));
+  }
+  const entryEntity = (entry: LedgerEntry): Entitas => {
+    const rackKey = String(entry.rackId ?? '').trim().toLowerCase();
+    return rackEntity.get(rackKey) ?? toEntity(entry.entitas);
+  };
 
-  for (const catalogEntry of filteredCatalog) {
-    const skuName = catalogEntry.namaBarang;
-    const entitas = catalogEntry.entitas as 'BBB' | 'BBT';
+  // ------------------------------------------------------------------------
+  // Stok aktual per SKU + entitas — agregat lot dengan qty > 0, sumber data
+  // yang sama dengan menu Inventory (getInventoryLots / getStockAsOf).
+  // ------------------------------------------------------------------------
+  const stockByKey = new Map<string, number>();
+  const inventorySku = new Map<string, { skuName: string; entitas: Entitas }>();
 
-    // 2a. currentStock
-    const currentStock = lots
-      .filter(
-        (lot) =>
-          lot.namaBarang.toLowerCase() === skuName.toLowerCase() &&
-          lot.entitas === entitas &&
-          lot.qtySistem > 0
-      )
-      .reduce((sum, lot) => sum + lot.qtySistem, 0);
+  for (const lot of lots) {
+    const name = String(lot.namaBarang ?? '').trim();
+    if (!name || name === '-') continue;
+    if (!(Number(lot.qtySistem) > 0)) continue;
 
-    // 2b. unitCost
-    const unitCost = catalogEntry.unitCost || 0;
+    const entitas = toEntity(lot.entitas);
+    const key = `${normalizeName(name)}|${entitas}`;
 
-    // 2c. avgDailyUsage (from last 30 days outbound ledger)
-    const now = new Date();
-    const thirtyDaysAgo = new Date(now);
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    stockByKey.set(key, (stockByKey.get(key) || 0) + Number(lot.qtySistem));
+    if (!inventorySku.has(key)) inventorySku.set(key, { skuName: name, entitas });
+  }
 
-    const outboundLedgerEntries = ledger.filter((entry) => {
-      if (entry.skuName.toLowerCase() !== skuName.toLowerCase()) return false;
-      if (entry.entitas !== entitas || entry.qtyIn >= 0) return false;
-      const t = new Date(entry.timestamp).getTime();
-      return Number.isFinite(t) && t >= thirtyDaysAgo.getTime() && t <= now.getTime();
-    });
+  // ------------------------------------------------------------------------
+  // Pre-agregasi pemakaian (outbound / qty_in negatif) sekali jalan:
+  //  - total 30 hari terakhir (untuk avgDailyUsage / DOI / ROP)
+  //  - total per bulan kalender lengkap 12 bulan terakhir (untuk forecast)
+  // ------------------------------------------------------------------------
+  const now = new Date();
+  const nowMs = now.getTime();
+  const thirtyDaysAgoMs = nowMs - 30 * 24 * 60 * 60 * 1000;
+  const monthRanges = buildCompleteMonthRanges(MONTHS_IN_FORECAST_HISTORY, now);
 
-    const totalOutboundQty = outboundLedgerEntries.reduce(
-      (sum, entry) => sum + Math.abs(entry.qtyIn),
-      0
-    );
-    const avgDailyUsage = outboundLedgerEntries.length > 0 ? totalOutboundQty / 30 : 0;
+  const outbound30 = new Map<string, number>();
+  const monthlyOutbound = new Map<string, number[]>();
 
-    // 2d. doi (999 sentinel = no recorded usage; keeps JSON finite)
+  for (const entry of ledger) {
+    const qty = Number(entry.qtyIn);
+    if (!Number.isFinite(qty) || qty >= 0) continue; // hanya outbound
+    const nameKey = normalizeName(entry.skuName);
+    if (!nameKey) continue;
+
+    const entitas = entryEntity(entry);
+    const key = `${nameKey}|${entitas}`;
+
+    const t = new Date(entry.timestamp).getTime();
+    if (!Number.isFinite(t)) continue;
+
+    if (t >= thirtyDaysAgoMs && t <= nowMs) {
+      outbound30.set(key, (outbound30.get(key) || 0) + Math.abs(qty));
+    }
+
+    for (let i = 0; i < monthRanges.length; i++) {
+      const range = monthRanges[i];
+      if (t >= range.startMs && t <= range.endMs) {
+        let arr = monthlyOutbound.get(key);
+        if (!arr) {
+          arr = new Array<number>(monthRanges.length).fill(0);
+          monthlyOutbound.set(key, arr);
+        }
+        arr[i] += Math.abs(qty);
+        break;
+      }
+    }
+  }
+
+  const buildResult = (
+    skuName: string,
+    entitas: Entitas,
+    options: {
+      unitCost: number;
+      leadTimeDays: number;
+      safetyStockDays: number;
+      activeFlag?: boolean;
+    }
+  ): CalculatorResult => {
+    const key = `${normalizeName(skuName)}|${entitas}`;
+
+    const currentStock = stockByKey.get(key) || 0;
+    const unitCost = Number.isFinite(options.unitCost) ? options.unitCost : 0;
+
+    const totalOutbound30 = outbound30.get(key) || 0;
+    const avgDailyUsage = totalOutbound30 / 30;
+
+    // 999 sentinel = tidak ada pemakaian tercatat; menjaga JSON tetap finite.
     const doi = avgDailyUsage > 0 ? currentStock / avgDailyUsage : 999;
 
-    // From catalog (fall back to defaults on invalid values)
-    const leadTimeDays = Number.isFinite(catalogEntry.leadTimeDays)
-      ? catalogEntry.leadTimeDays
-      : 3;
-    const safetyStockDays = Number.isFinite(catalogEntry.safetyStockDays)
-      ? catalogEntry.safetyStockDays
-      : 3;
+    const leadTimeDays = Number.isFinite(options.leadTimeDays)
+      ? options.leadTimeDays
+      : DEFAULT_LEAD_TIME_DAYS;
+    const safetyStockDays = Number.isFinite(options.safetyStockDays)
+      ? options.safetyStockDays
+      : DEFAULT_SAFETY_STOCK_DAYS;
 
-    // 2e. coverageDays
     const coverageDays = doi - leadTimeDays;
 
-    // 2f. status (no-usage SKUs are neither KRITIS nor OVERSTOCK)
+    // Stok kosong (0) selalu KRITIS — termasuk SKU yang belum punya riwayat
+    // pemakaian sekalipun; jangan sampai stok habis berstatus AMAN.
     let status: 'KRITIS' | 'AMAN' | 'OVERSTOCK';
-    if (avgDailyUsage <= 0) {
+    if (currentStock <= 0) {
+      status = 'KRITIS';
+    } else if (avgDailyUsage <= 0) {
+      // Ada stok tapi belum ada pemakaian tercatat: DOI tak terhingga → AMAN.
       status = 'AMAN';
     } else if (coverageDays < 0) {
       status = 'KRITIS';
@@ -101,47 +218,16 @@ export function calculateInventoryMetrics(input: CalculatorInput): CalculatorRes
       status = 'AMAN';
     }
 
-    // 2g. safetyStockQty
     const safetyStockQty = avgDailyUsage * safetyStockDays;
-
-    // 2h. ropQty
     const ropQty = avgDailyUsage * leadTimeDays + safetyStockQty;
-
-    // 2i. saranOrderQty
     const saranOrderQty = Math.max(0, ropQty - currentStock);
-
-    // 2j. inventoryValue
     const inventoryValue = currentStock * unitCost;
 
-    // 2k. Forecast: Weighted Moving Average of last 5 months outbound history.
-    // Build monthlyHistory (oldest -> newest) by grouping outbound ledger
-    // transactions over the last 12 COMPLETE months (the current partial
-    // month is excluded so its demand is not understated).
-    const monthlyHistory: number[] = [];
-    const today = new Date();
-    for (let i = 12; i >= 1; i--) {
-      const monthStart = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      const monthEnd = new Date(today.getFullYear(), today.getMonth() - i + 1, 0, 23, 59, 59, 999);
-
-      const monthlyOutboundQty = ledger
-        .filter((entry) => {
-          if (entry.skuName.toLowerCase() !== skuName.toLowerCase()) return false;
-          if (entry.entitas !== entitas || entry.qtyIn >= 0) return false;
-          const t = new Date(entry.timestamp).getTime();
-          return (
-            Number.isFinite(t) &&
-            t >= monthStart.getTime() &&
-            t <= monthEnd.getTime()
-          );
-        })
-        .reduce((sum, entry) => sum + Math.abs(entry.qtyIn), 0);
-      monthlyHistory.push(monthlyOutboundQty);
-    }
-
+    const monthlyHistory =
+      monthlyOutbound.get(key) || new Array<number>(monthRanges.length).fill(0);
     const forecast = calculateForecast(monthlyHistory);
-    const { forecast30d, forecastPerDay, forecastStatus, forecastMethod } = forecast;
 
-    results.push({
+    return {
       skuName,
       entitas,
       currentStock,
@@ -156,12 +242,52 @@ export function calculateInventoryMetrics(input: CalculatorInput): CalculatorRes
       ropQty,
       saranOrderQty,
       inventoryValue,
-      forecast30d,
-      forecastPerDay,
-      forecastStatus,
-      forecastMethod,
-      activeFlag: catalogEntry.activeFlag ?? true,
-    });
+      forecast30d: forecast.forecast30d,
+      forecastPerDay: forecast.forecastPerDay,
+      forecastStatus: forecast.forecastStatus,
+      forecastMethod: forecast.forecastMethod,
+      activeFlag: options.activeFlag ?? true,
+    };
+  };
+
+  const results: CalculatorResult[] = [];
+  const seenKeys = new Set<string>();
+
+  // 1) Satu baris per SKU di Catalog (entitas sesuai filter).
+  const filteredCatalog = catalog.filter(
+    (item) => entity === 'ALL' || item.entitas === entity
+  );
+  for (const catalogEntry of filteredCatalog) {
+    const skuName = catalogEntry.namaBarang;
+    const entitas = toEntity(catalogEntry.entitas);
+    const key = `${normalizeName(skuName)}|${entitas}`;
+    seenKeys.add(key);
+
+    results.push(
+      buildResult(skuName, entitas, {
+        unitCost: catalogEntry.unitCost || 0,
+        leadTimeDays: catalogEntry.leadTimeDays,
+        safetyStockDays: catalogEntry.safetyStockDays,
+        activeFlag: catalogEntry.activeFlag ?? true,
+      })
+    );
+  }
+
+  // 2) SKU yang benar-benar ada di stok Inventory tapi belum terdaftar di
+  // Catalog tetap ditampilkan (harga 0, LT & safety stock default) agar
+  // stok aktual tidak tersembunyi dari kalkulator.
+  for (const [key, info] of inventorySku.entries()) {
+    if (seenKeys.has(key)) continue;
+    if (entity !== 'ALL' && info.entitas !== entity) continue;
+
+    results.push(
+      buildResult(info.skuName, info.entitas, {
+        unitCost: 0,
+        leadTimeDays: DEFAULT_LEAD_TIME_DAYS,
+        safetyStockDays: DEFAULT_SAFETY_STOCK_DAYS,
+        activeFlag: true,
+      })
+    );
   }
 
   return results;

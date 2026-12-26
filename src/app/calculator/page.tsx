@@ -208,10 +208,12 @@ function InventoryCalculatorPageContent() {
       Math.round(r.unitCost || 0),
       Math.round(r.inventoryValue || 0),
       Number(r.avgDailyUsage.toFixed(2)),
-      isFinite(r.doi) ? Number(r.doi.toFixed(1)) : '∞',
+      r.avgDailyUsage > 0 && isFinite(r.doi) ? Number(r.doi.toFixed(1)) : '∞',
       r.leadTimeDays,
       Number(r.safetyStockQty.toFixed(2)),
-      isFinite(r.coverageDays) ? Number(r.coverageDays.toFixed(1)) : '∞',
+      r.avgDailyUsage > 0 && isFinite(r.coverageDays)
+        ? Number(r.coverageDays.toFixed(1))
+        : '∞',
       r.status,
       Number(r.ropQty.toFixed(2)),
       Number(r.saranOrderQty.toFixed(2)),
@@ -370,14 +372,14 @@ function InventoryCalculatorPageContent() {
                         {formatNum(row.avgDailyUsage, 2)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {formatNum(row.doi, 1)}
+                        {row.avgDailyUsage > 0 ? formatNum(row.doi, 1) : '∞'}
                       </TableCell>
                       <TableCell className="text-right">{row.leadTimeDays}</TableCell>
                       <TableCell className="text-right">
                         {formatNum(row.safetyStockQty, 1)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {formatNum(row.coverageDays, 1)}
+                        {row.avgDailyUsage > 0 ? formatNum(row.coverageDays, 1) : '∞'}
                       </TableCell>
                       <TableCell>
                         <span

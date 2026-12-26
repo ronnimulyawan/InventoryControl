@@ -46,3 +46,6 @@ next-env.d.ts
 .vercel
 .env*
 !.env.example
+
+# Build aplikasi Windows (Electron) — tidak dipakai lagi
+/windows/

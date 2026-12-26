@@ -1,0 +1,16 @@
+# Artefak besar yang tidak perlu di-upload ke Vercel
+node_modules
+.next
+windows
+android
+legacy-gas
+docs
+tests
+*.xlsx
+*.apk
+*.log
+*.tsbuildinfo
+
+# Jangan upload env lokal (env production diatur di dashboard Vercel)
+.env.local
+.env*.local

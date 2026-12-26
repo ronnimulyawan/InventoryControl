@@ -32,7 +32,8 @@ export async function proxy(request: NextRequest) {
 
   // Check auth token. NextAuth v5 defaults to a secure-prefixed cookie in
   // production: `__Secure-authjs.session-token`.
-  const isProduction = process.env.NODE_ENV === 'production';
+  const isProduction =
+    process.env.NODE_ENV === 'production' && process.env.AYODONG_ALLOW_HTTP !== '1';
   const token = await getToken({
     req: request,
     secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
@@ -120,6 +121,7 @@ export async function proxy(request: NextRequest) {
       pathname.startsWith('/outbound') ||
       pathname.startsWith('/packing-list') ||
       pathname.startsWith('/inventory') ||
+      pathname.startsWith('/qty-stock-actual') ||
       pathname.startsWith('/opname') ||
       pathname.startsWith('/inbound') ||
       pathname.startsWith('/api/outbound') ||
@@ -182,15 +184,20 @@ export async function proxy(request: NextRequest) {
   }
 
   // Modul Purchasing hanya untuk Super Admin & Purchasing.
-  if (pathname.startsWith('/purchasing') && role !== 'super-admin') {
+  if (pathname.startsWith('/purchasing') && role !== 'super-admin' && role !== 'purchasing') {
     return NextResponse.redirect(new URL('/', request.url));
   }
-  if (pathname.startsWith('/api/purchasing')) {
+  if (
+    pathname.startsWith('/api/purchasing') &&
+    role !== 'super-admin' &&
+    role !== 'purchasing'
+  ) {
     return NextResponse.json(
       { error: 'Forbidden: hanya Super Admin dan Purchasing yang dapat membuka modul ini' },
       { status: 403 }
     );
   }
+
 
   // Aplikasi Android (selain Purchasing): Dashboard tidak ditampilkan —
   // halaman utama langsung ke halaman operasional sesuai role.

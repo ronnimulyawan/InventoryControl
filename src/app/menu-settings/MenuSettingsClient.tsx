@@ -27,6 +27,7 @@ const DEFAULT_SECTIONS = [
     { href: '/inbound', label: 'Inbound' },
     { href: '/inbound/staging', label: 'Staging Inbound' },
     { href: '/inventory', label: 'Inventory' },
+    { href: '/qty-stock-actual', label: 'Qty Stock Actual' },
     { href: '/opname', label: 'Stock Opname' },
     { href: '/labels', label: 'Label Rak & QR' },
   ]},

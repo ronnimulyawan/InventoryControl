@@ -78,6 +78,7 @@ export function normalizeRoleInput(input: unknown): AppRole | null {
 /** Daftar role yang boleh membuka modul Purchasing (PO, vendor, laporan pembelian). */
 export const PURCHASING_ROLES: readonly string[] = ['super-admin', 'purchasing'];
 
+
 /**
  * Role operasional gudang (non-Stockkeeper) yang mendapat akses:
  * Inbound, Staging Inbound, Stock Opname, Outbound, Picking List Generator,

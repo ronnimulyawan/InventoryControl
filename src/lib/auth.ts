@@ -3,7 +3,10 @@ import GoogleProvider from 'next-auth/providers/google';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { authenticateUser } from '@/lib/user-service';
 
-const useSecureCookies = process.env.NODE_ENV === 'production';
+// Paket Windows lokal berjalan di HTTP (localhost/LAN), jadi cookie tidak
+// boleh dipaksa Secure saat AYODONG_ALLOW_HTTP=1.
+const useSecureCookies =
+  process.env.NODE_ENV === 'production' && process.env.AYODONG_ALLOW_HTTP !== '1';
 const cookiePrefix = useSecureCookies ? '__Secure-' : '';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

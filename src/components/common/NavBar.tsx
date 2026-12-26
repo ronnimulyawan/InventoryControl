@@ -154,6 +154,7 @@ const navSections: NavSection[] = [
       { href: '/inbound', icon: PlusCircle, label: 'Inbound', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'picker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/inbound/staging', icon: PackageOpen, label: 'Staging Inbound', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/inventory', icon: Box, label: 'Inventory', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'picker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
+      { href: '/qty-stock-actual', icon: PackageSearch, label: 'Qty Stock Actual', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'admin-warehouse', 'picker', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/opname', icon: ClipboardCheck, label: 'Stock Opname', roles: ['super-admin', 'manager', 'operator', 'packing-checker', 'picker', 'admin-warehouse', 'admin-logistic', 'leader-stockkeeper', 'leader-inbound', 'inbound', 'telesales-admin'] },
       { href: '/labels', icon: QrCode, label: 'Label Rak & QR', roles: ['super-admin', 'manager', 'admin-warehouse'] },
     ],
@@ -320,12 +321,10 @@ export function NavBar() {
     }
   }
 
-  // Default saat aplikasi dibuka: grup Operasional Gudang terbuka; grup lain
-  // (Utama, Analisis & Laporan, Pengaturan) tertutup.
+  // Default saat aplikasi pertama dibuka: SEMUA grup menu tertutup.
+  // User membuka grup yang dibutuhkan dengan klik header grupnya.
   useEffect(() => {
-    const initialState: Record<string, boolean> = {};
-    filteredSections.forEach((s) => (initialState[s.key] = s.key === 'operasional' || s.key === 'outbound' || s.key === 'purchasing' || s.key === 'order-outlet'));
-    setOpenSections(initialState);
+    setOpenSections({});
   }, [role]);
 
   const activeEntity = ENTITY_OPTIONS.find((o) => o.value === entity) || ENTITY_OPTIONS[0];

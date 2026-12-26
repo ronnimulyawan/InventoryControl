@@ -1816,12 +1816,17 @@ export async function getCalculatorSummary(entity?: EntityFilter): Promise<Calcu
   const topKritis = kritisItems
     .sort((a, b) => a.coverageDays - b.coverageDays)
     .slice(0, 10)
-    .map((r) => ({
-      skuName: r.skuName,
-      doi: r.doi === Infinity ? '∞' : r.doi.toFixed(1),
-      coverageDays: r.coverageDays.toFixed(1),
-      entitas: r.entitas,
-    }));
+    .map((r) => {
+      // 999 adalah sentinel "tanpa pemakaian" — tampilkan sebagai ∞.
+      const noUsage = !(r.avgDailyUsage > 0);
+      return {
+        skuName: r.skuName,
+        doi: noUsage || !Number.isFinite(r.doi) ? '∞' : r.doi.toFixed(1),
+        coverageDays:
+          noUsage || !Number.isFinite(r.coverageDays) ? '∞' : r.coverageDays.toFixed(1),
+        entitas: r.entitas,
+      };
+    });
 
   return {
     kritisCount: kritisItems.length,
